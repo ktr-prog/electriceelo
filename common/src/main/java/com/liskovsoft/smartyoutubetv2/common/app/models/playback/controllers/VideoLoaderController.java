@@ -1178,7 +1178,7 @@ public class VideoLoaderController extends BasePlayerController {
         if (mFormatProtocol != null) {
             // it streams: the saving waits; the video is put on the list to be saved (720p60, see VideoBackups)
             VideoBackups.setStreaming(true);
-            VideoBackups.onWatched(getContext(), getVideo().videoId, formatInfo);
+            VideoBackups.onWatched(getContext(), getVideo().videoId, getVideo().getTitle(), formatInfo);
         }
 
         if (mFormatProtocol != null) {

@@ -49,8 +49,29 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
         mActivity = activity;
     }
 
+    private static boolean sHadReadPermission;
+
+    /**
+     * The saved videos lie in the shared storage (Movies/ElectricEel Offline): after a reinstall the app reads them again with the
+     * permission to read videos, asked for once; given, the folders are read again.
+     */
+    private void checkReadPermission() {
+        String perm = android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        boolean granted = mActivity.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (granted && !sHadReadPermission) {
+            sHadReadPermission = true;
+            VideoBackups.rescan();
+        }
+        android.content.SharedPreferences p = mActivity.getSharedPreferences("video_backups", 0);
+        if (!granted && !p.getBoolean("asked_read", false)) {
+            p.edit().putBoolean("asked_read", true).apply();
+            mActivity.requestPermissions(new String[] {perm}, 4711);
+        }
+    }
+
     public void start() {
         VideoBackups.resume(mActivity);         // the videos still to be saved go on
+        checkReadPermission();
         if (mRunning) {
             return;
         }

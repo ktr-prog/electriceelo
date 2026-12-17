@@ -401,6 +401,11 @@ public class VideoCardPresenter extends LongClickPresenter {
             text = addMark(context, text, R.string.aislist_mark, AiSListFilterData.instance(context).getMarkColor(video.aiMarkList), selected);
         }
 
+
+        // Electric Eel offline: the video plays from its saved copy, also without a line (a quiet green word, first of the marks)
+        if (com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isSaved(context, video.videoId)) {
+            text = addMark(context, text, "Offline", AiSListFilterData.MARK_COLOR_GREEN, selected);
+        }
         return text;
     }
 

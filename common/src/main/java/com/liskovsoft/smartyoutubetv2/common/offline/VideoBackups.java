@@ -7,6 +7,10 @@ import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.os.Build;
+import android.os.Environment;
 import android.os.StatFs;
 import android.text.TextUtils;
 import android.util.Log;
@@ -25,6 +29,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +45,12 @@ import okhttp3.Response;
  * the best up to 720p), with its sound, as one file: {@code <videoId>.mp4} (H.264 + AAC, preferred: every TV can play it) or
  * {@code <videoId>.webm} (VP9 + Opus). The next time the video is opened the player plays the file instead of the stream (see
  * VideoLoaderController#loadFormatInfo): no waiting, no buffering, no network.
+ *
+ * <p>The finished files are kept in the shared storage, {@code Movies/ElectricEel Offline}: they survive a reinstall of the app (it
+ * reads them again with the permission to read videos). The pieces being downloaded wait in the app's own folder.
+ *
+ * <p>On a device with a VP9 decoder in hardware (Google TV Streamer and most TVs) VP9 + Opus in WebM is taken: about a third smaller
+ * than H.264 for the same picture, which matters on a slow line. Elsewhere, or when the WebM could not be made, H.264 + AAC in MP4.
  *
  * <p>The download never takes the line from a video that is streaming: it runs only while nothing streams, in pieces of 2 MB
  * (a piece that breaks off costs little, and the download goes on where it stopped, also after a restart of the app). The list of
@@ -79,6 +90,7 @@ public final class VideoBackups {
 
     // ---------------------------------------------------------------------------------------------------------------- the files
 
+    /** the app's own folder: the pieces being downloaded (and the backups of the first version) */
     public static File dir(Context context) {
         File d = context.getExternalFilesDir("backups");
         if (d == null) {
@@ -89,31 +101,73 @@ public final class VideoBackups {
         return d;
     }
 
+    /** the shared folder of the finished backups (survives a reinstall), null when it can't be written */
+    @Nullable
+    public static File sharedDir() {
+        try {
+            File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "ElectricEel Offline");
+            //noinspection ResultOfMethodCallIgnored
+            d.mkdirs();
+            return d.isDirectory() ? d : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** videoId -> file of the finished backups, read once from the folders and kept up to date */
+    private static Map<String, File> sSaved;
+
+    private static synchronized Map<String, File> saved(Context context) {
+        if (sSaved == null) {
+            Map<String, File> m = new LinkedHashMap<>();
+            for (File d : new File[] {dir(context), sharedDir()}) {
+                File[] files = d != null ? d.listFiles() : null;
+                if (files == null) {
+                    continue;
+                }
+                for (File f : files) {
+                    String n = f.getName();
+                    int dot = n.lastIndexOf('.');
+                    if (dot > 0 && f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
+                        m.put(n.substring(0, dot), f);
+                    }
+                }
+            }
+            sSaved = m;
+        }
+        return sSaved;
+    }
+
+    /** read the folders again (e.g. once the permission to read the shared videos was given) */
+    public static synchronized void rescan() {
+        sSaved = null;
+    }
+
+    /** the video has a backup (cheap: for the marks on the cards) */
+    public static boolean isSaved(Context context, @Nullable String videoId) {
+        return !TextUtils.isEmpty(videoId) && saved(context).containsKey(videoId);
+    }
+
     /** the finished backup of the video, or null */
     @Nullable
-    public static File find(Context context, @Nullable String videoId) {
+    public static synchronized File find(Context context, @Nullable String videoId) {
         if (TextUtils.isEmpty(videoId)) {
             return null;
         }
-        for (String ext : new String[] {"mp4", "webm"}) {
-            File f = new File(dir(context), videoId + "." + ext);
-            if (f.isFile() && f.length() > 0) {
-                return f;
-            }
+        File f = saved(context).get(videoId);
+        if (f != null && !f.isFile()) {
+            saved(context).remove(videoId);
+            return null;
         }
-        return null;
+        return f;
     }
 
     /** all finished backups */
-    public static List<File> all(Context context) {
+    public static synchronized List<File> all(Context context) {
         List<File> list = new ArrayList<>();
-        File[] files = dir(context).listFiles();
-        if (files != null) {
-            for (File f : files) {
-                String n = f.getName();
-                if (f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
-                    list.add(f);
-                }
+        for (File f : saved(context).values()) {
+            if (f.isFile()) {
+                list.add(f);
             }
         }
         return list;
@@ -132,6 +186,9 @@ public final class VideoBackups {
             Log.w(TAG, "discard broken backup " + f.getName());
             //noinspection ResultOfMethodCallIgnored
             f.delete();
+            synchronized (VideoBackups.class) {
+                saved(context).remove(videoId);
+            }
         }
     }
 
@@ -151,11 +208,15 @@ public final class VideoBackups {
      * A video is watched (it streams): it is put on the list to be saved. The formats it streams from are kept for the download,
      * which picks its own (720p60) from them.
      */
-    public static void onWatched(Context context, @Nullable String videoId, @Nullable MediaItemFormatInfo info) {
+    public static void onWatched(Context context, @Nullable String videoId, @Nullable String title, @Nullable MediaItemFormatInfo info) {
         if (TextUtils.isEmpty(videoId) || info == null) {
             return;
         }
         init(context);
+        String t = !TextUtils.isEmpty(title) ? title : info.getTitle();
+        if (!TextUtils.isEmpty(t)) {
+            prefs().edit().putString("title_" + videoId, t).apply();
+        }
         if (info.isLive() || find(sContext, videoId) != null) {
             return;
         }
@@ -190,6 +251,43 @@ public final class VideoBackups {
     /** the list still to be saved goes on after a restart of the app */
     public static void resume(Context context) {
         init(context);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------- the state
+
+    /** what the download does now (for the download button of the start screen) */
+    public static final class Status {
+        @Nullable public String title;      // the video being saved, null when none
+        public String step = "";            // "Bild", "Ton", "Zusammenfügen"
+        public long done, total;            // bytes of the step
+        public int waiting;                 // videos still to be saved after this one
+        public boolean paused;              // a video streams: the download waits
+        public int savedCount;
+        public long savedBytes;
+    }
+
+    private static volatile String sCurId;
+    private static volatile String sStep = "";
+    private static volatile long sDone, sTotal;
+
+    public static Status status(Context context) {
+        init(context);
+        Status st = new Status();
+        String id = sCurId;
+        List<String> q = queue();
+        st.waiting = Math.max(0, q.size() - (id != null ? 1 : 0));
+        st.paused = sStreaming;
+        if (id != null) {
+            st.title = prefs().getString("title_" + id, id);
+            st.step = sStep;
+            st.done = sDone;
+            st.total = sTotal;
+        }
+        for (File f : all(context)) {
+            st.savedCount++;
+            st.savedBytes += f.length();
+        }
+        return st;
     }
 
     // ------------------------------------------------------------------------------------------------------------- the list
@@ -229,7 +327,7 @@ public final class VideoBackups {
             List<String> q = queue();
             q.remove(videoId);
             saveQueue(q);
-            prefs().edit().remove("tries_" + videoId).apply();
+            prefs().edit().remove("tries_" + videoId).remove("title_" + videoId).apply();
         }
         for (String part : new String[] {".video.part", ".audio.part", ".mux.part"}) {
             //noinspection ResultOfMethodCallIgnored
@@ -256,6 +354,9 @@ public final class VideoBackups {
                 String next;
                 synchronized (LOCK) {
                     while (sStreaming || queue().isEmpty()) {
+                        if (queue().isEmpty()) {
+                            sCurId = null;
+                        }
                         LOCK.wait(sStreaming ? 5_000 : 60_000);
                     }
                     next = queue().get(0);
@@ -311,6 +412,8 @@ public final class VideoBackups {
         String ext = job.webm ? "webm" : "mp4";
         File v = new File(d, videoId + ".video.part");
         File a = new File(d, videoId + ".audio.part");
+        sCurId = videoId;
+        sStep = "Bild";
         int rv = download(job.videoUrl, job.videoLen, v);
         if (rv != DONE) {
             if (rv == FAILED) {
@@ -318,6 +421,7 @@ public final class VideoBackups {
             }
             return rv;
         }
+        sStep = "Ton";
         int ra = download(job.audioUrl, job.audioLen, a);
         if (ra != DONE) {
             if (ra == FAILED) {
@@ -325,18 +429,85 @@ public final class VideoBackups {
             }
             return ra;
         }
+        sStep = "Zusammenfügen";
+        sDone = 0; sTotal = 0;
         File tmp = new File(d, videoId + ".mux.part");
-        File out = new File(d, videoId + "." + ext);
-        if (!mux(v, a, tmp, job.webm) || !tmp.renameTo(out)) {
+        File local = new File(d, videoId + "." + ext);
+        if (!mux(v, a, tmp, job.webm) || !tmp.renameTo(local)) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete(); v.delete(); a.delete();
+            if (job.webm) {
+                Log.w(TAG, "no WebM here: H.264 from now on");
+                prefs().edit().putBoolean("no_webm", true).apply();
+            }
+            sKnown.remove(videoId);
             return FAILED;
         }
         //noinspection ResultOfMethodCallIgnored
         v.delete(); a.delete();
+        File out = toShared(local);
+        synchronized (VideoBackups.class) {
+            saved(sContext).put(videoId, out);
+        }
         sKnown.remove(videoId);
-        Log.i(TAG, "saved " + out.getName() + " (" + out.length() / 1024 / 1024 + " MB)");
+        Log.i(TAG, "saved " + out.getPath() + " (" + out.length() / 1024 / 1024 + " MB)");
         return DONE;
+    }
+
+    /** the finished file into the shared folder (moved, else copied); where it can't go, it stays in the app's folder */
+    private static File toShared(File local) {
+        File shared = sharedDir();
+        if (shared == null) {
+            return local;
+        }
+        File dst = new File(shared, local.getName());
+        if (local.renameTo(dst)) {
+            return dst;
+        }
+        File tmp = new File(shared, "." + local.getName() + ".copy");
+        try (InputStream in = new java.io.FileInputStream(local); FileOutputStream out = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "shared folder: " + e);
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return local;
+        }
+        if (tmp.length() == local.length() && tmp.renameTo(dst)) {
+            //noinspection ResultOfMethodCallIgnored
+            local.delete();
+            return dst;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+        return local;
+    }
+
+    /** a VP9 decoder in hardware (then the smaller WebM is taken) */
+    private static Boolean sHwVp9;
+
+    private static boolean hasHwVp9() {
+        if (sHwVp9 == null) {
+            boolean hw = false;
+            try {
+                for (MediaCodecInfo ci : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                    if (ci.isEncoder()) continue;
+                    for (String t : ci.getSupportedTypes()) {
+                        if (!"video/x-vnd.on2.vp9".equalsIgnoreCase(t)) continue;
+                        boolean sw = Build.VERSION.SDK_INT >= 29 ? ci.isSoftwareOnly()
+                                : ci.getName().startsWith("OMX.google.") || ci.getName().startsWith("c2.android.");
+                        if (!sw) hw = true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            sHwVp9 = hw;
+        }
+        return sHwVp9;
     }
 
     /** the formats of the video fetched again (the links of the playback last a few hours) */
@@ -372,6 +543,9 @@ public final class VideoBackups {
             if ((!avc && !vp9) || f.getHeight() <= 0 || f.getHeight() > 720) {
                 continue;
             }
+            if (vp9 && (!hasHwVp9() || prefs().getBoolean("no_webm", false))) {
+                continue;
+            }
             videos.add(f);
         }
         Collections.sort(videos, (x, y) -> Long.compare(score(y), score(x)));
@@ -401,7 +575,8 @@ public final class VideoBackups {
     private static long score(com.liskovsoft.mediaserviceinterfaces.data.MediaFormat f) {
         long fps = parse(f.getFps());
         boolean is720p60 = f.getHeight() == 720 && fps >= 50;
-        return (is720p60 ? 1_000_000L : 0) + f.getHeight() * 1000L + Math.min(fps, 99) * 10 + (f.getMimeType().contains("avc1") ? 5 : 0);
+        boolean vp9 = !f.getMimeType().contains("avc1");
+        return (is720p60 ? 1_000_000L : 0) + f.getHeight() * 1000L + Math.min(fps, 99) * 10 + (vp9 ? 5 : 0);
     }
 
     private static long audioScore(com.liskovsoft.mediaserviceinterfaces.data.MediaFormat f) {
@@ -440,6 +615,7 @@ public final class VideoBackups {
                 return PAUSED;
             }
             long have = file.length();
+            sDone = have; sTotal = total;
             if (total > 0 && have >= total) {
                 return DONE;
             }
@@ -475,11 +651,13 @@ public final class VideoBackups {
                     return FAILED;
                 }
                 long got = 0;
+                sTotal = total;
                 try (InputStream in = resp.body().byteStream(); FileOutputStream out = new FileOutputStream(file, true)) {
                     int n;
                     while ((n = in.read(buf)) > 0) {
                         out.write(buf, 0, n);
                         got += n;
+                        sDone = have + got;
                     }
                 }
                 errors = 0;
@@ -593,9 +771,14 @@ public final class VideoBackups {
             if (i >= files.size()) {
                 return false;
             }
-            Log.i(TAG, "space: removing " + files.get(i).getName());
-            //noinspection ResultOfMethodCallIgnored
-            files.get(i++).delete();
+            File f = files.get(i++);
+            Log.i(TAG, "space: removing " + f.getName());
+            if (f.delete()) {
+                String n = f.getName();
+                synchronized (VideoBackups.class) {
+                    saved(sContext).remove(n.substring(0, n.lastIndexOf('.')));
+                }
+            }
         }
         return true;
     }

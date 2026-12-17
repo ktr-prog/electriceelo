@@ -215,6 +215,11 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
                 SearchPresenter.instance(getContext()).startVoice();
             }
         });
+        // Electric Eel offline: in place of the mic, the download button: what the saving of the watched videos does (see VideoBackups).
+        // The remote's voice button still searches by voice.
+        mic.setImageResource(R.drawable.modern_ic_offline_download);
+        mic.setContentDescription("Offline gespeicherte Videos");
+        mic.setOnClickListener(v -> com.liskovsoft.smartyoutubetv2.tv.ui.common.OfflineDialog.show(requireActivity()));
         mSearchBox.setOnClickListener(v -> {
             if (isChannelsSearch() || isSectionSearch()) {
                 showSearchKeyboard();

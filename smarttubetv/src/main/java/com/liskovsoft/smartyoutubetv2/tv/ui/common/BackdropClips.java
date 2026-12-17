@@ -14,7 +14,7 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 
-import com.liskovsoft.smartyoutubetv2.common.backup.VideoBackups;
+import com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups;
 
 import java.io.File;
 import java.util.List;

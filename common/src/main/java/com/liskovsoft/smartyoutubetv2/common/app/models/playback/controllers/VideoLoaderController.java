@@ -50,7 +50,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.io.File;
 import android.net.Uri;
-import com.liskovsoft.smartyoutubetv2.common.backup.VideoBackups;
+import com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;

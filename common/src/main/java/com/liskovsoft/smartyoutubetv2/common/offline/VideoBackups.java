@@ -81,6 +81,7 @@ public final class VideoBackups {
         final long videoLen, audioLen;
         final boolean webm;
         final long madeMs;
+        String ua = DefaultHeaders.APP_USER_AGENT;
 
         Job(String videoId, String videoUrl, long videoLen, String audioUrl, long audioLen, boolean webm) {
             this.videoId = videoId; this.videoUrl = videoUrl; this.videoLen = videoLen; this.audioUrl = audioUrl; this.audioLen = audioLen;
@@ -258,6 +259,7 @@ public final class VideoBackups {
     /** what the download does now (for the download button of the start screen) */
     public static final class Status {
         @Nullable public String title;      // the video being saved, null when none
+        @Nullable public String lastError;
         public String step = "";            // "Bild", "Ton", "Zusammenfügen"
         public long done, total;            // bytes of the step
         public int waiting;                 // videos still to be saved after this one
@@ -267,6 +269,9 @@ public final class VideoBackups {
     }
 
     private static volatile String sCurId;
+    private static volatile String sUa = DefaultHeaders.APP_USER_AGENT;
+    /** the last thing that went wrong (shown in the window of the download button) */
+    private static volatile String sLastError;
     private static volatile String sStep = "";
     private static volatile long sDone, sTotal;
 
@@ -277,6 +282,7 @@ public final class VideoBackups {
         List<String> q = queue();
         st.waiting = Math.max(0, q.size() - (id != null ? 1 : 0));
         st.paused = sStreaming;
+        st.lastError = sLastError;
         if (id != null) {
             st.title = prefs().getString("title_" + id, id);
             st.step = sStep;
@@ -397,15 +403,20 @@ public final class VideoBackups {
 
     private static int save(String videoId) {
         Job job = sKnown.get(videoId);
+        sCurId = videoId;
+        sStep = "Links holen";
+        sDone = 0; sTotal = 0;
         if (job == null || System.currentTimeMillis() - job.madeMs > FORMATS_MAX_AGE_MS) {
             job = fetch(videoId);
             if (job == null) {
+                Log.w(TAG, "no links for " + videoId + ": " + sLastError);
                 return sStreaming ? PAUSED : FAILED;
             }
             sKnown.put(videoId, job);
         }
         if (!makeSpace(job.videoLen + job.audioLen)) {
             Log.w(TAG, "not enough space for " + videoId);
+            sLastError = "Zu wenig Speicherplatz";
             return FAILED;
         }
         File d = dir(sContext);
@@ -414,6 +425,7 @@ public final class VideoBackups {
         File a = new File(d, videoId + ".audio.part");
         sCurId = videoId;
         sStep = "Bild";
+        sUa = job.ua;
         int rv = download(job.videoUrl, job.videoLen, v);
         if (rv != DONE) {
             if (rv == FAILED) {
@@ -450,6 +462,7 @@ public final class VideoBackups {
             saved(sContext).put(videoId, out);
         }
         sKnown.remove(videoId);
+        sLastError = null;
         Log.i(TAG, "saved " + out.getPath() + " (" + out.length() / 1024 / 1024 + " MB)");
         return DONE;
     }
@@ -513,6 +526,10 @@ public final class VideoBackups {
     /** the formats of the video fetched again (the links of the playback last a few hours) */
     @Nullable
     private static Job fetch(String videoId) {
+        Job direct = fetchDirect(videoId);
+        if (direct != null) {
+            return direct;
+        }
         try {
             MediaItemFormatInfo info = MediaServiceManager.getFormatInfoObserveNow(videoId).blockingFirst();
             return info != null ? pick(videoId, info) : null;
@@ -522,25 +539,104 @@ public final class VideoBackups {
         }
     }
 
-    /**
-     * The video stream: 720p at 60 fps if there is one, else the best up to 720p (more frames before more lines); H.264 before VP9 (an
-     * MP4 plays on every TV), no AV1 or HDR. The sound: the best of the same container (AAC with H.264, Opus with VP9).
-     */
+    private static final class Fmt {
+        String url, mime, audioTrack;
+        int height;
+        long fps, len, bitrate;
+        boolean drc;
+    }
+
     @Nullable
     private static Job pick(String videoId, MediaItemFormatInfo info) {
         List<com.liskovsoft.mediaserviceinterfaces.data.MediaFormat> formats = info.getAdaptiveFormats();
         if (formats == null) {
             return null;
         }
-        List<com.liskovsoft.mediaserviceinterfaces.data.MediaFormat> videos = new ArrayList<>();
+        List<Fmt> list = new ArrayList<>();
         for (com.liskovsoft.mediaserviceinterfaces.data.MediaFormat f : formats) {
-            String mime = f.getMimeType();
-            if (mime == null || TextUtils.isEmpty(f.getUrl()) || !mime.startsWith("video/") || f.isOtf()) {
+            if (f.isOtf() || TextUtils.isEmpty(f.getUrl()) || f.getMimeType() == null) continue;
+            Fmt x = new Fmt();
+            x.url = f.getUrl(); x.mime = f.getMimeType(); x.height = f.getHeight(); x.fps = parse(f.getFps()); x.len = parse(f.getClen());
+            x.bitrate = parse(f.getBitrate()); x.drc = f.isDrc(); x.audioTrack = f.getAudioTrackId();
+            list.add(x);
+        }
+        return pickFrom(videoId, list);
+    }
+
+    // ---- the own request (as Radio.fx): the player of a client that still gets direct links (the app's own often gets SABR only) ----
+    private static final String VIS_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+
+    @Nullable
+    private static Job fetchDirect(String videoId) {
+        try {
+            org.json.JSONObject client = new org.json.JSONObject()
+                    .put("clientName", "VISIONOS").put("clientVersion", "1.02").put("deviceMake", "Apple").put("deviceModel", "RealityDevice17,1")
+                    .put("userAgent", VIS_UA).put("osName", "visionOS").put("osVersion", "26.5.23O471").put("hl", "en").put("gl", "US");
+            org.json.JSONObject body = new org.json.JSONObject()
+                    .put("context", new org.json.JSONObject().put("client", client))
+                    .put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true)
+                    .put("playbackContext", new org.json.JSONObject().put("contentPlaybackContext",
+                            new org.json.JSONObject().put("html5Preference", "HTML5_PREF_WANTS")));
+            Request req = new Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                    .header("Content-Type", "application/json").header("X-YouTube-Client-Name", "101").header("X-YouTube-Client-Version", "1.02")
+                    .header("Origin", "https://www.youtube.com").header("User-Agent", VIS_UA)
+                    .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), body.toString()))
+                    .build();
+            try (Response resp = client().newCall(req).execute()) {
+                if (resp.code() != 200 || resp.body() == null) {
+                    sLastError = "YouTube antwortete mit HTTP " + resp.code();
+                    return null;
+                }
+                org.json.JSONObject pr = new org.json.JSONObject(resp.body().string());
+                org.json.JSONObject ps = pr.optJSONObject("playabilityStatus");
+                String status = ps != null ? ps.optString("status") : "";
+                org.json.JSONObject sd = pr.optJSONObject("streamingData");
+                org.json.JSONArray af = sd != null ? sd.optJSONArray("adaptiveFormats") : null;
+                if (af == null) {
+                    sLastError = "YouTube: " + status + (ps != null && ps.has("reason") ? " – " + ps.optString("reason") : "");
+                    return null;
+                }
+                List<Fmt> list = new ArrayList<>();
+                for (int i = 0; i < af.length(); i++) {
+                    org.json.JSONObject f = af.getJSONObject(i);
+                    if (!f.has("url")) continue;
+                    Fmt x = new Fmt();
+                    x.url = f.getString("url"); x.mime = f.optString("mimeType"); x.height = f.optInt("height"); x.fps = f.optLong("fps");
+                    x.len = parse(f.optString("contentLength")); x.bitrate = f.optLong("bitrate"); x.drc = f.optBoolean("isDrc");
+                    org.json.JSONObject at = f.optJSONObject("audioTrack");
+                    x.audioTrack = at != null ? at.optString("id") : null;
+                    if (at != null && !at.optBoolean("audioIsDefault", true)) x.audioTrack = "x.dub";
+                    list.add(x);
+                }
+                Job j = pickFrom(videoId, list);
+                if (j != null) {
+                    j.ua = VIS_UA;
+                } else {
+                    sLastError = "Keine passenden Streams mit direktem Link";
+                }
+                return j;
+            }
+        } catch (Throwable t) {
+            sLastError = "Anfrage: " + t.getMessage();
+            return null;
+        }
+    }
+
+    /**
+     * The video stream: 720p at 60 fps if there is one, else the best up to 720p (more frames before more lines); H.264 before VP9 (an
+     * MP4 plays on every TV), no AV1 or HDR. The sound: the best of the same container (AAC with H.264, Opus with VP9).
+     */
+    @Nullable
+    private static Job pickFrom(String videoId, List<Fmt> formats) {
+        List<Fmt> videos = new ArrayList<>();
+        for (Fmt f : formats) {
+            String mime = f.mime;
+            if (mime == null || !mime.startsWith("video/")) {
                 continue;
             }
             boolean avc = mime.contains("avc1");
             boolean vp9 = mime.contains("vp9") || mime.contains("vp09.00");
-            if ((!avc && !vp9) || f.getHeight() <= 0 || f.getHeight() > 720) {
+            if ((!avc && !vp9) || f.height <= 0 || f.height > 720) {
                 continue;
             }
             if (vp9 && (!hasHwVp9() || prefs().getBoolean("no_webm", false))) {
@@ -549,12 +645,12 @@ public final class VideoBackups {
             videos.add(f);
         }
         Collections.sort(videos, (x, y) -> Long.compare(score(y), score(x)));
-        for (com.liskovsoft.mediaserviceinterfaces.data.MediaFormat vf : videos) {
-            boolean webm = vf.getMimeType().startsWith("video/webm");
-            com.liskovsoft.mediaserviceinterfaces.data.MediaFormat best = null;
-            for (com.liskovsoft.mediaserviceinterfaces.data.MediaFormat f : formats) {
-                String mime = f.getMimeType();
-                if (mime == null || TextUtils.isEmpty(f.getUrl()) || !mime.startsWith(webm ? "audio/webm" : "audio/mp4") || f.isOtf()) {
+        for (Fmt vf : videos) {
+            boolean webm = vf.mime.startsWith("video/webm");
+            Fmt best = null;
+            for (Fmt f : formats) {
+                String mime = f.mime;
+                if (mime == null || !mime.startsWith(webm ? "audio/webm" : "audio/mp4")) {
                     continue;
                 }
                 if (!webm && !mime.contains("mp4a")) {
@@ -565,25 +661,25 @@ public final class VideoBackups {
                 }
             }
             if (best != null) {
-                Log.i(TAG, videoId + ": " + vf.getHeight() + "p" + vf.getFps() + " " + vf.getMimeType() + " + " + best.getMimeType());
-                return new Job(videoId, vf.getUrl(), parse(vf.getClen()), best.getUrl(), parse(best.getClen()), webm);
+                Log.i(TAG, videoId + ": " + vf.height + "p" + vf.fps + " " + vf.mime + " + " + best.mime);
+                return new Job(videoId, vf.url, vf.len, best.url, best.len, webm);
             }
         }
         return null;
     }
 
-    private static long score(com.liskovsoft.mediaserviceinterfaces.data.MediaFormat f) {
-        long fps = parse(f.getFps());
-        boolean is720p60 = f.getHeight() == 720 && fps >= 50;
-        boolean vp9 = !f.getMimeType().contains("avc1");
-        return (is720p60 ? 1_000_000L : 0) + f.getHeight() * 1000L + Math.min(fps, 99) * 10 + (vp9 ? 5 : 0);
+    private static long score(Fmt f) {
+        long fps = f.fps;
+        boolean is720p60 = f.height == 720 && fps >= 50;
+        boolean vp9 = !f.mime.contains("avc1");
+        return (is720p60 ? 1_000_000L : 0) + f.height * 1000L + Math.min(fps, 99) * 10 + (vp9 ? 5 : 0);
     }
 
-    private static long audioScore(com.liskovsoft.mediaserviceinterfaces.data.MediaFormat f) {
+    private static long audioScore(Fmt f) {
         // the plain track before the "drc" one (its loudness squeezed), the original language's before a dubbed one
-        long s = parse(f.getBitrate());
-        if (!f.isDrc()) s += 10_000_000L;
-        String track = f.getAudioTrackId();
+        long s = f.bitrate;
+        if (!f.drc) s += 10_000_000L;
+        String track = f.audioTrack;
         if (track == null || track.endsWith(".4") || track.isEmpty()) s += 100_000_000L;
         return s;
     }
@@ -624,7 +720,7 @@ public final class VideoBackups {
                 end = Math.min(end, total - 1);
             }
             Request req = new Request.Builder().url(url)
-                    .header("User-Agent", DefaultHeaders.APP_USER_AGENT)
+                    .header("User-Agent", sUa)
                     .header("Range", "bytes=" + have + "-" + end)
                     .build();
             try (Response resp = client.newCall(req).execute()) {
@@ -634,6 +730,7 @@ public final class VideoBackups {
                 }
                 if (code != 206 && code != 200) {
                     Log.w(TAG, "http " + code);
+                    sLastError = "Download: HTTP " + code;
                     return FAILED;                         // 403: the link ran out
                 }
                 if (total <= 0) {
@@ -671,6 +768,7 @@ public final class VideoBackups {
                 // the line broke off: the piece is tried again a few times (what came is kept)
                 if (++errors >= 6) {
                     Log.w(TAG, "download: " + e);
+                    sLastError = "Download: " + e.getMessage();
                     return FAILED;
                 }
                 try {

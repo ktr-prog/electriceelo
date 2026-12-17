@@ -66,6 +66,9 @@ public final class OfflineDialog {
         if (st.waiting > 0) {
             sb.append(st.waiting == 1 ? "1 weiteres Video wartet." : st.waiting + " weitere Videos warten.").append("\n");
         }
+        if (st.lastError != null) {
+            sb.append("Letztes Problem: ").append(st.lastError).append("\n");
+        }
         sb.append("Offline verfügbar: ").append(st.savedCount).append(st.savedCount == 1 ? " Video" : " Videos")
                 .append(" (").append(gb(st.savedBytes)).append(")");
         return sb.toString();

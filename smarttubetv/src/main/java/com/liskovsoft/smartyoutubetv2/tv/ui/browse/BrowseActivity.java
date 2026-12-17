@@ -22,6 +22,26 @@ public class BrowseActivity extends LeanbackActivity {
         }
     }
 
+    // the start screen's background: 30 s pieces of the saved videos (see BackdropClips)
+    private com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips mBackdrop;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (mBackdrop == null) {
+            mBackdrop = new com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips(this);
+        }
+        mBackdrop.start();
+    }
+
+    @Override
+    protected void onPause() {
+        if (mBackdrop != null) {
+            mBackdrop.stop();
+        }
+        super.onPause();
+    }
+
     @Override
     protected void initTheme() {
         int browseThemeResId = MainUIData.instance(this).getColorScheme().browseThemeResId;

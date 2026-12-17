@@ -1,0 +1,235 @@
+package com.liskovsoft.smartyoutubetv2.tv.ui.common;
+
+import android.app.Activity;
+import android.graphics.SurfaceTexture;
+import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewGroup;
+
+import androidx.annotation.NonNull;
+
+import com.liskovsoft.smartyoutubetv2.common.backup.VideoBackups;
+
+import java.io.File;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * The start screen's background: 30 s pieces of the saved videos (see VideoBackups), one after the other, from a random spot each
+ * time, with their sound; to get into the mood for music. Each piece fades in and out (picture and sound). Behind the start screen,
+ * under a dark veil so its rows stay easy to read. It stops as soon as the start screen is left (a video is opened): the player gets
+ * the video decoder at once.
+ */
+public final class BackdropClips implements TextureView.SurfaceTextureListener {
+    private static final String TAG = "BackdropClips";
+    private static final long CLIP_MS = 30_000;
+    private static final long FADE_MS = 1_800;
+    private static final float VOLUME = 0.55f;
+    private static final int VEIL = 0x8C000000;          // 55 % black over the picture
+    private final Activity mActivity;
+    private final Handler mUi = new Handler(Looper.getMainLooper());
+    private final Random mRandom = new Random();
+    private TextureView mView;
+    private View mVeil;
+    private Surface mSurface;
+    private MediaPlayer mPlayer;
+    private List<File> mList;
+    private int mIndex;
+    private boolean mRunning;
+    private long mClipStart;
+    private long mClipMs;
+
+    public BackdropClips(Activity activity) {
+        mActivity = activity;
+    }
+
+    public void start() {
+        VideoBackups.resume(mActivity);         // the videos still to be saved go on
+        if (mRunning) {
+            return;
+        }
+        mList = VideoBackups.shuffled(mActivity);
+        if (mList.isEmpty()) {
+            return;                              // nothing saved yet
+        }
+        mIndex = 0;
+        mRunning = true;
+        ensureViews();
+        if (mSurface != null) {
+            next();
+        }
+    }
+
+    public void stop() {
+        mRunning = false;
+        mUi.removeCallbacksAndMessages(null);
+        MediaPlayer p = mPlayer;
+        mPlayer = null;
+        if (p != null) {
+            try {
+                p.release();                     // right now: the video that is opened needs the decoder
+            } catch (Exception ignored) {
+            }
+        }
+        if (mView != null) {
+            mView.setAlpha(0f);
+        }
+        if (mVeil != null) {
+            mVeil.setVisibility(View.GONE);
+        }
+    }
+
+    private void ensureViews() {
+        if (mView != null) {
+            mVeil.setVisibility(View.VISIBLE);
+            return;
+        }
+        ViewGroup content = mActivity.findViewById(android.R.id.content);
+        if (content == null) {
+            return;
+        }
+        mView = new TextureView(mActivity);
+        mView.setAlpha(0f);
+        mView.setFocusable(false);
+        mView.setSurfaceTextureListener(this);
+        mVeil = new View(mActivity);
+        mVeil.setBackgroundColor(VEIL);
+        mVeil.setFocusable(false);
+        content.addView(mView, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(mVeil, 1, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void next() {
+        if (!mRunning || mSurface == null) {
+            return;
+        }
+        if (mIndex >= mList.size()) {
+            mList = VideoBackups.shuffled(mActivity);
+            mIndex = 0;
+            if (mList.isEmpty()) {
+                return;
+            }
+        }
+        File f = mList.get(mIndex++);
+        if (!f.isFile()) {
+            mUi.post(this::next);
+            return;
+        }
+        MediaPlayer p = new MediaPlayer();
+        mPlayer = p;
+        try {
+            p.setDataSource(f.getPath());
+            p.setSurface(mSurface);
+            p.setVolume(0f, 0f);
+            p.setOnPreparedListener(mp -> {
+                if (mp != mPlayer) {
+                    return;
+                }
+                int d = Math.max(0, mp.getDuration());
+                mClipMs = Math.min(CLIP_MS, Math.max(5_000, d - 1_000));
+                // anywhere from 10 % on, as long as the whole piece fits
+                int lo = (int) (d * 0.1);
+                int hi = (int) (d - mClipMs - 1_000);
+                int at = hi > lo ? lo + mRandom.nextInt(hi - lo) : Math.max(0, hi);
+                mp.setOnSeekCompleteListener(m2 -> {
+                    m2.setOnSeekCompleteListener(null);
+                    if (m2 != mPlayer) {
+                        return;
+                    }
+                    m2.start();
+                    mClipStart = SystemClock.uptimeMillis();
+                    mUi.post(mTick);
+                });
+                mp.seekTo(at);
+            });
+            p.setOnErrorListener((mp, what, extra) -> {
+                Log.w(TAG, "clip error " + what + "/" + extra + " " + f.getName());
+                endClip(mp);
+                return true;
+            });
+            p.setOnCompletionListener(this::endClip);
+            p.prepareAsync();
+        } catch (Exception e) {
+            Log.w(TAG, "clip " + f.getName() + ": " + e);
+            endClip(p);
+        }
+    }
+
+    /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
+    private final Runnable mTick = new Runnable() {
+        @Override
+        public void run() {
+            MediaPlayer p = mPlayer;
+            if (!mRunning || p == null) {
+                return;
+            }
+            long t = SystemClock.uptimeMillis() - mClipStart;
+            float k = Math.min(1f, Math.min(t / (float) FADE_MS, (mClipMs - t) / (float) FADE_MS));
+            k = Math.max(0f, k);
+            float v = k * k;                     // the sound fades smoothly to the ear
+            try {
+                p.setVolume(VOLUME * v, VOLUME * v);
+            } catch (Exception ignored) {
+            }
+            if (mView != null) {
+                mView.setAlpha(k);
+            }
+            if (t >= mClipMs) {
+                endClip(p);
+                return;
+            }
+            mUi.postDelayed(this, 40);
+        }
+    };
+
+    /** the piece is over: its player goes (one video decoder at a time), then the next piece */
+    private void endClip(MediaPlayer p) {
+        if (p != mPlayer) {
+            return;
+        }
+        mPlayer = null;
+        mUi.removeCallbacks(mTick);
+        if (mView != null) {
+            mView.setAlpha(0f);
+        }
+        new Thread(() -> {
+            try {
+                p.release();
+            } catch (Exception ignored) {
+            }
+            mUi.postDelayed(this::next, 300);
+        }, "backdrop-release").start();
+    }
+
+    @Override
+    public void onSurfaceTextureAvailable(@NonNull SurfaceTexture st, int w, int h) {
+        mSurface = new Surface(st);
+        if (mRunning && mPlayer == null) {
+            next();
+        }
+    }
+
+    @Override
+    public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture st, int w, int h) {
+    }
+
+    @Override
+    public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture st) {
+        stop();
+        if (mSurface != null) {
+            mSurface.release();
+            mSurface = null;
+        }
+        return true;
+    }
+
+    @Override
+    public void onSurfaceTextureUpdated(@NonNull SurfaceTexture st) {
+    }
+}

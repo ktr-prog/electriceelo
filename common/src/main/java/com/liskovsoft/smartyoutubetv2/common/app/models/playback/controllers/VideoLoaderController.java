@@ -48,6 +48,9 @@ import com.liskovsoft.youtubeapi.videoinfo.V2.ClientAttempts;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.io.File;
+import android.net.Uri;
+import com.liskovsoft.smartyoutubetv2.common.backup.VideoBackups;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -365,6 +368,12 @@ public class VideoLoaderController extends BasePlayerController {
         }
     };
     private final Runnable mPrefetchNext = this::prefetchNextIfNeeded;
+    /** the video playing from its saved copy (see VideoBackups), null when it streams */
+    @Nullable
+    private String mBackupVideoId;
+    /** a saved copy that did not play: the video streams instead */
+    @Nullable
+    private String mBrokenBackupId;
     private final Runnable mRefreshStreams = this::refreshStreamsWhilePlaying;
 
     public VideoLoaderController() {
@@ -439,6 +448,7 @@ public class VideoLoaderController extends BasePlayerController {
     @Override
     public void onEngineReleased() {
         disposeActions();
+        VideoBackups.setStreaming(false);           // the player closed: the saving goes on
         // The player closed (or restarts): the cards' fetches ahead go on
         sNextPrefetchVideoId = null;
     }
@@ -522,6 +532,7 @@ public class VideoLoaderController extends BasePlayerController {
     public void onPlay() {
         Video video = getVideo();
         confirmClientPick(video);
+        VideoBackups.setStreaming(mBackupVideoId == null);
 
         // Streams given for no longer than that: the ones fetched again would be as close to expiring, fetched again at their start, and
         // so on. Only their last minutes then, as before.
@@ -915,6 +926,14 @@ public class VideoLoaderController extends BasePlayerController {
         // Its own next video, or the same one fetched again (e.g. a reload dropped it, see FormatInfoWrapper#invalidateCache)
         setNextPrefetchVideoId(null);
 
+        // A saved copy of the video plays instead of the stream (see VideoBackups): no waiting on a slow line
+        File backup = Helpers.equals(video.videoId, mBrokenBackupId) ? null : VideoBackups.find(getContext(), video.videoId);
+        if (backup != null) {
+            openBackup(video, backup);
+            return;
+        }
+        mBackupVideoId = null;
+
         if (mPrefetchedFormatInfo == null || !Helpers.equals(video.videoId, mPrefetchVideoId)) {
             VideoStarts.onFetch(video.videoId); // a prefetch was timed when it started
             mFormatsAskedMs = System.currentTimeMillis();
@@ -933,11 +952,44 @@ public class VideoLoaderController extends BasePlayerController {
                            });
     }
 
+    private void openBackup(Video video, File backup) {
+        PlaybackView player = getPlayer();
+        if (player == null) {
+            return;
+        }
+        if (Helpers.equals(video.videoId, mPrefetchVideoId)) {
+            mPrefetchedFormatInfo = null;
+            mPrefetchVideoId = null;
+        }
+        mBackupVideoId = video.videoId;
+        mStreamsExpireTimeMs = 0;
+        VideoBackups.touch(backup);
+        VideoBackups.setStreaming(false);
+        player.openUrlList(Collections.singletonList(Uri.fromFile(backup).toString()));
+    }
+
+    @Override
+    public void onEngineError(int type, int rendererIndex, Throwable error) {
+        super.onEngineError(type, rendererIndex, error);
+        // the saved copy did not play: it is gone, the video streams (and is saved again)
+        if (mBackupVideoId != null && getVideo() != null && Helpers.equals(mBackupVideoId, getVideo().videoId)) {
+            mBrokenBackupId = mBackupVideoId;
+            VideoBackups.discard(getContext(), mBackupVideoId);
+            mBackupVideoId = null;
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        VideoBackups.setStreaming(false);           // paused: the saving goes on meanwhile
+    }
+
     /**
      * The formats are fetched while the engine starts, rather than after: the load of the video gets them (see takeFormatInfoObserve)
      */
     private void prefetchFormatInfo(Video video) {
-        if (video.videoId == null) {
+        if (video.videoId == null || VideoBackups.find(getContext(), video.videoId) != null) {
             return;
         }
 
@@ -1122,6 +1174,12 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         scheduleStreamsRefresh();
+
+        if (mFormatProtocol != null) {
+            // it streams: the saving waits; the video is put on the list to be saved (720p60, see VideoBackups)
+            VideoBackups.setStreaming(true);
+            VideoBackups.onWatched(getContext(), getVideo().videoId, formatInfo);
+        }
 
         if (mFormatProtocol != null) {
             mMembersSkips = 0; // one plays: the next run of members' videos is skipped again

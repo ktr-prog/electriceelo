@@ -497,6 +497,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
      * last (the local History, then the saved ones played most), a row each of the videos YouTube shows beside it ("Ähnlich wie …").
      */
     private void showOwnRecommendations() {
+        // YouTube answered (empty): no more reloading by the watchdog, the own ones take its place
+        mHomeInFlight = false;
+        Utils.removeCallbacks(mHomeWatchdog);
+        Utils.removeCallbacks(mHomeWatchdogRef);
+
         List<Video> seeds = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (Video v : com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(getContext())) {

@@ -433,6 +433,20 @@ public final class VideoBackups {
             }
             return rv;
         }
+        if (job.audioUrl == null) {
+            // one file with its sound already
+            File local = new File(d, videoId + ".mp4");
+            if (!v.renameTo(local)) {
+                return FAILED;
+            }
+            File out = toShared(local);
+            synchronized (VideoBackups.class) {
+                saved(sContext).put(videoId, out);
+            }
+            sKnown.remove(videoId);
+            sLastError = null;
+            return DONE;
+        }
         sStep = "Ton";
         int ra = download(job.audioUrl, job.audioLen, a);
         if (ra != DONE) {
@@ -597,11 +611,103 @@ public final class VideoBackups {
         return null;
     }
 
-    /** tries: the kept visitor id, a fresh one, none */
+    // ---- the sign-in cookie, as Radio.fx's youtube.txt ("COOKIE = ..."): built into the app (secret YT_COOKIE of the build), or a
+    // youtube.txt in Movies/ElectricEel Offline, or Radio.fx's own Music/Radio.fx/Plugins/youtube.txt (where the app may read it) ----
+
+    @Nullable
+    private static String sCookie;
+    private static long sCookieAt;
+
+    @Nullable
+    private static String cookie() {
+        if (System.currentTimeMillis() - sCookieAt < 10 * 60_000L) {
+            return sCookie;
+        }
+        sCookieAt = System.currentTimeMillis();
+        String c = null;
+        try (InputStream in = sContext.getAssets().open("offline_youtube.txt")) {
+            c = cookieFrom(new String(readAll(in), "UTF-8"));
+        } catch (Exception ignored) {
+        }
+        File shared = sharedDir();
+        File[] files = {
+                shared != null ? new File(shared, "youtube.txt") : null,
+                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Radio.fx/Plugins/youtube.txt")
+        };
+        for (File f : files) {
+            if (c != null || f == null || !f.canRead()) continue;
+            try (InputStream in = new java.io.FileInputStream(f)) {
+                c = cookieFrom(new String(readAll(in), "UTF-8"));
+            } catch (Exception ignored) {
+            }
+        }
+        sCookie = c;
+        return c;
+    }
+
+    @Nullable
+    private static String cookieFrom(String text) {
+        for (String line : text.split("\\r?\\n")) {
+            String l = line.trim();
+            if (l.startsWith("#") || !l.toUpperCase(java.util.Locale.ROOT).startsWith("COOKIE")) continue;
+            int eq = l.indexOf('=');
+            if (eq < 0) continue;
+            String v = l.substring(eq + 1).trim().replaceAll("^(?i)cookie\\s*:\\s*", "").replaceAll("^[\"']|[\"']$", "").trim();
+            if (cookieVal(v, "SAPISID") != null || cookieVal(v, "__Secure-3PAPISID") != null) return v;
+        }
+        return null;
+    }
+
+    @Nullable
+    private static String cookieVal(String cookie, String name) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:^|;\\s*)" + java.util.regex.Pattern.quote(name) + "=([^;]+)").matcher(cookie);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        return out.toByteArray();
+    }
+
+    private static String sha1(String s) throws Exception {
+        byte[] d = java.security.MessageDigest.getInstance("SHA-1").digest(s.getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (byte x : d) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    /** as the YouTube web page signs in (SAPISIDHASH), as Radio.fx */
+    private static void addAuth(Request.Builder rb, String cookie) throws Exception {
+        String origin = "https://www.youtube.com";
+        String ts = String.valueOf(System.currentTimeMillis() / 1000);
+        String sid = cookieVal(cookie, "SAPISID");
+        if (sid == null) sid = cookieVal(cookie, "__Secure-3PAPISID");
+        String[][] parts = {{"SAPISIDHASH", sid}, {"SAPISID1PHASH", cookieVal(cookie, "__Secure-1PAPISID")}, {"SAPISID3PHASH", cookieVal(cookie, "__Secure-3PAPISID")}};
+        StringBuilder auth = new StringBuilder();
+        for (String[] p : parts) {
+            if (p[1] == null) continue;
+            if (auth.length() > 0) auth.append(' ');
+            auth.append(p[0]).append(' ').append(ts).append('_').append(sha1(ts + " " + p[1] + " " + origin));
+        }
+        rb.header("Cookie", cookie).header("Authorization", auth.toString()).header("X-Goog-AuthUser", "0").header("X-Origin", origin);
+    }
+
+    /** tries, as Radio.fx: signed in (with a cookie), the kept visitor id, a fresh one, none */
     @Nullable
     private static Job fetchDirect(String videoId) {
         String kept = visitorData(false);
-        Job j = fetchDirect(videoId, kept);
+        String ck = cookie();
+        Job j = null;
+        if (ck != null) {
+            j = fetchDirect(videoId, kept, ck);
+        }
+        if (j == null) {
+            String err = sLastError;
+            j = fetchDirect(videoId, kept);
+        }
         if (j == null && sLastError != null && sLastError.contains("LOGIN_REQUIRED")) {
             String fresh = visitorData(true);
             if (fresh != null && !fresh.equals(kept)) {
@@ -618,6 +724,11 @@ public final class VideoBackups {
 
     @Nullable
     private static Job fetchDirect(String videoId, @Nullable String visitor) {
+        return fetchDirect(videoId, visitor, null);
+    }
+
+    @Nullable
+    private static Job fetchDirect(String videoId, @Nullable String visitor, @Nullable String cookie) {
         try {
             org.json.JSONObject client = new org.json.JSONObject()
                     .put("clientName", "VISIONOS").put("clientVersion", "1.02").put("deviceMake", "Apple").put("deviceModel", "RealityDevice17,1")
@@ -630,6 +741,7 @@ public final class VideoBackups {
                             new org.json.JSONObject().put("html5Preference", "HTML5_PREF_WANTS")));
             Request.Builder rb = new Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false");
             if (visitor != null) rb.header("X-Goog-Visitor-Id", visitor);
+            if (cookie != null) addAuth(rb, cookie);
             Request req = rb
                     .header("Content-Type", "application/json").header("X-YouTube-Client-Name", "101").header("X-YouTube-Client-Version", "1.02")
                     .header("Origin", "https://www.youtube.com").header("User-Agent", VIS_UA)
@@ -662,6 +774,19 @@ public final class VideoBackups {
                     list.add(x);
                 }
                 Job j = pickFrom(videoId, list);
+                org.json.JSONArray pf = sd.optJSONArray("formats");
+                if (j == null && pf != null) {
+                    // as Radio.fx: without a pair, the single MP4 with its sound (360p): nothing to join
+                    org.json.JSONObject best = null;
+                    for (int i = 0; i < pf.length(); i++) {
+                        org.json.JSONObject f = pf.getJSONObject(i);
+                        if (!f.has("url") || !f.optString("mimeType").startsWith("video/mp4") || f.optInt("height") > 720) continue;
+                        if (best == null || f.optInt("height") > best.optInt("height")) best = f;
+                    }
+                    if (best != null) {
+                        j = new Job(videoId, best.getString("url"), parse(best.optString("contentLength")), null, 0, false);
+                    }
+                }
                 if (j != null) {
                     j.ua = VIS_UA;
                 } else {

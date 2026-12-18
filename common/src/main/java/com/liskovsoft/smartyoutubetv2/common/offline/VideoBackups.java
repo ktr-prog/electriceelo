@@ -1252,6 +1252,42 @@ public final class VideoBackups {
             //noinspection ResultOfMethodCallIgnored
             f.delete();
         }
+        if (!(f.isFile() && f.length() > 0)) {
+            thumbFromVideo(videoId, f);
+        }
+    }
+
+    /** without a line: the card's picture is taken from the saved video itself (a frame from a quarter in) */
+    private static void thumbFromVideo(String videoId, File out) {
+        File video = find(sContext, videoId);
+        if (video == null) return;
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(video.getPath());
+            long durUs = 0;
+            try {
+                durUs = Long.parseLong(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)) * 1000;
+            } catch (Exception ignored) {
+            }
+            android.graphics.Bitmap b = r.getFrameAtTime(Math.max(1_000_000, durUs / 4),
+                    android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (b == null) return;
+            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(b, 320, Math.max(1, 320 * b.getHeight() / Math.max(1, b.getWidth())), true);
+            try (FileOutputStream o = new FileOutputStream(out)) {
+                small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, o);
+            }
+            if (small != b) small.recycle();
+            b.recycle();
+        } catch (Throwable e) {
+            Log.w(TAG, "picture of " + videoId + ": " + e);
+            //noinspection ResultOfMethodCallIgnored
+            out.delete();
+        } finally {
+            try {
+                r.release();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /** a video was opened (not a reload): it counts for the order of the offline page */

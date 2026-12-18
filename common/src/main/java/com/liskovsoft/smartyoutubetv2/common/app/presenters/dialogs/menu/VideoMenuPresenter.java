@@ -209,6 +209,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         mIsInSubscriptionsSection = inBrowse && presenter.isSubscriptionsSection();
         mIsInWatchLaterSection = inBrowse && presenter.isWatchLaterSection();
         mIsInMyVideosSection = inBrowse && presenter.isMyVideosSection();
+        mIsInOfflineSection = inBrowse && presenter.isOfflineSection();
         mMenu = getCardMenu(video, mIsInHistorySection, inBrowse && presenter.isPlaylistsSection());
         updateEnabledMenuItems();
 
@@ -259,6 +260,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         }
 
         appendReturnToBackgroundVideoButton();
+        appendDeleteOfflineButton();
 
         for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered(mMenu)) {
             MenuAction menuAction = mMenuMapping.get(menuItem);
@@ -280,6 +282,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         }
 
         appendReturnToBackgroundVideoButton();
+        appendDeleteOfflineButton();
 
         for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered(mMenu)) {
             MenuAction menuAction = mMenuMapping.get(menuItem);
@@ -1094,6 +1097,30 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                             mServiceManager.loadMetadata(mVideo, metadata -> {
                                 CommentsController controller = new CommentsController(getContext(), metadata);
                                 controller.onButtonClicked(R.id.action_chat, PlayerUI.BUTTON_ON);
+                            });
+                        }
+                ));
+    }
+
+    private boolean mIsInOfflineSection;
+
+    /**
+     * Electric Eel (Oma & Opa): on the Offline page, at the top of the menu: the saved video is deleted from the TV (after a "really?")
+     */
+    private void appendDeleteOfflineButton() {
+        if (!mIsInOfflineSection || mVideo == null || mVideo.videoId == null
+                || !com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isSaved(getContext(), mVideo.videoId)) {
+            return;
+        }
+
+        Video video = mVideo;
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from("Löschen",
+                        optionItem -> {
+                            mDialogPresenter.closeDialog();
+                            AppDialogUtil.showConfirmationDialog(getContext(), "„" + video.getTitle() + "“ vom Fernseher löschen?", () -> {
+                                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.delete(getContext(), video.videoId);
+                                BrowsePresenter.instance(getContext()).refreshIfShown(BrowsePresenter.OFFLINE_SECTION_ID);
                             });
                         }
                 ));

@@ -293,8 +293,16 @@ public class DialServer {
                 "CONFIGID.UPNP.ORG: 1\r\n" +
                 "\r\n";
         byte[] data = response.getBytes("UTF-8");
-        try (DatagramSocket socket = new DatagramSocket()) {
-            socket.send(new DatagramPacket(data, data.length, address, port));
+        try {
+            // from port 1900 itself, as TVs answer (a reply from another port is dropped by some phones); else from a port of its own
+            MulticastSocket own = mSsdpSocket;
+            if (own != null && !own.isClosed()) {
+                own.send(new DatagramPacket(data, data.length, address, port));
+            } else {
+                try (DatagramSocket socket = new DatagramSocket()) {
+                    socket.send(new DatagramPacket(data, data.length, address, port));
+                }
+            }
         } catch (IOException e) {
             Log.e(TAG, "SSDP reply failed: %s", e.getMessage());
             sProblem = "Antwort ans Handy: " + e.getMessage();

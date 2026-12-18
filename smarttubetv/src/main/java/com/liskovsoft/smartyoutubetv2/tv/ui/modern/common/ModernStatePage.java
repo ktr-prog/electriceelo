@@ -139,6 +139,12 @@ public final class ModernStatePage {
         icon.setAlpha(0.9f);
         box.addView(icon, new android.widget.LinearLayout.LayoutParams((int) (72 * d), (int) (72 * d)));
 
+        // what takes the focus when you go right from the sidebar (as on the other pages): the code, or "Verbunden"
+        android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
+        actions.setId(R.id.modern_state_actions);
+        actions.setOrientation(android.widget.LinearLayout.VERTICAL);
+        actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+
         TextView title = new TextView(context);
         title.setText(data.connected() ? "Verbunden" : "Mit dem Handy verbinden");
         title.setTextColor(0xFFFFFFFF);
@@ -150,6 +156,8 @@ public final class ModernStatePage {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         tp.topMargin = (int) (20 * d);
         box.addView(title, tp);
+        box.addView(actions, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (!data.connected()) {
             TextView code = new TextView(context);
@@ -160,15 +168,14 @@ public final class ModernStatePage {
             code.setLetterSpacing(0.12f);
             code.setGravity(android.view.Gravity.CENTER);
             code.setShadowLayer(16 * d, 0, 0, 0xAA000000);
-            android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-            pill.setColor(0x33FFFFFF);
-            pill.setCornerRadius(24 * d);
-            code.setBackground(pill);
+            code.setBackground(focusPill(d));
             code.setPadding((int) (36 * d), (int) (12 * d), (int) (36 * d), (int) (12 * d));
+            code.setFocusable(true);
+            code.setOnClickListener(v -> data.onAction());   // OK: a new code
             android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             cp.topMargin = (int) (24 * d);
-            box.addView(code, cp);
+            actions.addView(code, cp);
         } else if (data.device() != null) {
             TextView device = new TextView(context);
             device.setText(data.device());
@@ -180,13 +187,30 @@ public final class ModernStatePage {
             dp.topMargin = (int) (8 * d);
             box.addView(device, dp);
         }
-
-        // no button: the focus stays in the sidebar (see focus)
-        android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
-        actions.setId(R.id.modern_state_actions);
-        actions.setVisibility(View.GONE);
-        page.addView(actions);
+        if (data.connected()) {
+            // the focus goes onto the tick's line, faintly lit
+            title.setFocusable(true);
+            title.setBackground(focusPill(d));
+            title.setPadding((int) (24 * d), (int) (6 * d), (int) (24 * d), (int) (6 * d));
+            box.removeView(title);
+            actions.addView(title, 0, tp);
+        }
         return page;
+    }
+
+    /** a soft pill, lit brighter (with a thin white ring) while it has the focus */
+    private static android.graphics.drawable.Drawable focusPill(float d) {
+        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
+        normal.setColor(0x26FFFFFF);
+        normal.setCornerRadius(24 * d);
+        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
+        focused.setColor(0x4DFFFFFF);
+        focused.setCornerRadius(24 * d);
+        focused.setStroke((int) (2 * d), 0xE6FFFFFF);
+        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+        s.addState(new int[] {android.R.attr.state_focused}, focused);
+        s.addState(new int[] {}, normal);
+        return s;
     }
 
     /**

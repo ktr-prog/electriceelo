@@ -37,6 +37,10 @@ public final class ModernIcons {
         put(MediaGroup.TYPE_BLOCKED_CHANNELS, R.drawable.modern_ic_block, R.drawable.modern_ic_block_filled);
         put(MediaGroup.TYPE_BLOCKED_AI_CHANNELS, R.drawable.modern_ic_block, R.drawable.modern_ic_block_filled);
         put(MediaGroup.TYPE_SETTINGS, R.drawable.modern_ic_settings, R.drawable.modern_ic_settings_filled);
+        // Electric Eel (Oma & Opa): the own sections (see BrowsePresenter)
+        put(com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.OFFLINE_SECTION_ID, R.drawable.modern_ic_offline,
+                R.drawable.modern_ic_offline_filled);
+        put(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID, R.drawable.modern_ic_cast, R.drawable.modern_ic_cast);
 
         SETTINGS_ICONS.put(R.drawable.settings_account, R.drawable.modern_ic_account_circle);
         SETTINGS_ICONS.put(R.drawable.settings_cast, R.drawable.modern_ic_cast);

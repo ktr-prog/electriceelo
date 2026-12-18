@@ -1,0 +1,19 @@
+<!-- Electric Eel (Oma & Opa): the Offline section, as YouTube's downloads: an arrow onto a line, in a circle -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:strokeColor="#FFFFFFFF"
+      android:strokeWidth="1.8"
+      android:fillColor="#00000000"
+      android:pathData="M12,2.9a9.1,9.1 0 1,1 -0.001,0z"/>
+  <path
+      android:strokeColor="#FFFFFFFF"
+      android:strokeWidth="1.9"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:fillColor="#00000000"
+      android:pathData="M12,6.8v7.2M8.6,10.7L12,14.1l3.4,-3.4M8.2,17.2h7.6"/>
+</vector>

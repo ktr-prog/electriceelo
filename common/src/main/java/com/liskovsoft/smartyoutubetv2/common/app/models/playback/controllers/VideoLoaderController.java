@@ -407,6 +407,7 @@ public class VideoLoaderController extends BasePlayerController {
         if (item != mCountedVideo) {
             mCountedVideo = item;
             VideoBackups.countPlay(getContext(), item.videoId);
+            com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.add(getContext(), item);
         }
 
         // Not started by openVideoInt (a card, a link, the queue): it didn't come next. A reload is of the same video.
@@ -1183,6 +1184,9 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         scheduleStreamsRefresh();
+
+        com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.update(getContext(), getVideo().videoId,
+                formatInfo.getTitle(), formatInfo.getAuthor());
 
         if (mFormatProtocol != null) {
             // it streams: the saving waits; the video is put on the list to be saved (720p60, see VideoBackups)

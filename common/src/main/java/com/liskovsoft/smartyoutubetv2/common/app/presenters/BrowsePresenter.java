@@ -441,7 +441,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 MediaGroup.TYPE_WATCH_LATER, MediaGroup.TYPE_NOTIFICATIONS, MediaGroup.TYPE_USER_PLAYLISTS, MediaGroup.TYPE_MY_VIDEOS}) {
             Helpers.removeIf(mSections, section -> section.getId() == removed);
         }
-        for (int id : new int[] {OFFLINE_SECTION_ID, MediaGroup.TYPE_HOME, com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID}) {
+        // then the History (kept on the TV)
+        for (int id : new int[] {MediaGroup.TYPE_HISTORY, OFFLINE_SECTION_ID, MediaGroup.TYPE_HOME,
+                com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID}) {
             Helpers.removeIf(mSections, section -> section.getId() == id);
             BrowseSection section = mSectionsMapping.get(id);
             if (section != null) {
@@ -469,17 +471,26 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     // Electric Eel (Oma & Opa): Home without an account comes now and then empty, or not at all; it's loaded again by itself (at 3 s,
     // 6 s, ... then every 20 s) until it has its videos, with a message that it's coming instead of "sign in"
     private int mHomeRetries;
+    // a load of Home still on its way (on a slow line that takes long: it's not cut off for that), since when
+    private boolean mHomeInFlight;
+    private long mHomeLoadStartMs;
+    private static final long HOME_HANG_MS = 120_000;
     private final Runnable mHomeWatchdog = () -> {
         if (getView() == null || mCurrentSection == null || mCurrentSection.getId() != MediaGroup.TYPE_HOME) {
             return;
         }
-        if (getView().isEmpty()) {
-            mHomeRetries++;
-            refresh(false);
-        } else {
+        if (!getView().isEmpty()) {
             mHomeRetries = 0;
+            return;
         }
+        if (mHomeInFlight && System.currentTimeMillis() - mHomeLoadStartMs < HOME_HANG_MS) {
+            Utils.postDelayed(this.mHomeWatchdogRef, 10_000);    // still coming: looked at again later
+            return;
+        }
+        mHomeRetries++;
+        refresh(false);
     };
+    private final Runnable mHomeWatchdogRef = () -> mHomeWatchdog.run();
 
     private static final class HomeComing implements com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData {
         private final Runnable mRetry;
@@ -533,6 +544,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private void initLocalGridMapping() {
         mLocalGridMappings.put(MediaGroup.TYPE_PLAYBACK_QUEUE, () -> Playlist.instance().getAllReversed());
         mLocalGridMappings.put(OFFLINE_SECTION_ID, () -> com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.offlineVideos(getContext()));
+        // Electric Eel (Oma & Opa): the History is the one kept on the TV (no account needed, see LocalHistory)
+        mGridMapping.remove(MediaGroup.TYPE_HISTORY);
+        mRowMapping.remove(MediaGroup.TYPE_HISTORY);
+        mLocalGridMappings.put(MediaGroup.TYPE_HISTORY, () -> com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(getContext()));
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_CHANNELS, this::getBlockedChannels);
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_AI_CHANNELS, () -> AiSListManager.instance(getContext()).getBlockedChannels());
     }
@@ -1717,9 +1732,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         getView().showProgressBar(true);
 
         if (section.getId() == MediaGroup.TYPE_HOME) {
-            // not there after a while (a request that hangs): loaded again
+            // a request that hangs (2 min without an answer): loaded again
+            mHomeInFlight = true;
+            mHomeLoadStartMs = System.currentTimeMillis();
             Utils.removeCallbacks(mHomeWatchdog);
-            Utils.postDelayed(mHomeWatchdog, 15_000);
+            Utils.removeCallbacks(mHomeWatchdogRef);
+            Utils.postDelayed(mHomeWatchdog, 20_000);
         }
 
         VideoGroup firstGroup = VideoGroup.from(section);
@@ -1758,6 +1776,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 })
                 .subscribe(
                         videoGroups -> {
+                            if (section.getId() == MediaGroup.TYPE_HOME) {
+                                mHomeInFlight = false;
+                            }
                             // E.g. the app is closing while the rows are filled
                             if (getView() == null) {
                                 Log.e(TAG, "Can't show the rows. The view is null.");
@@ -1784,8 +1805,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                         },
                         error -> {
                             Log.e(TAG, "updateRowsHeader error: %s", error.getMessage());
+                            if (section.getId() == MediaGroup.TYPE_HOME) mHomeInFlight = false;
                             handleLoadError(error);
-                        }, () -> handleLoadError(null));
+                        }, () -> {
+                            if (section.getId() == MediaGroup.TYPE_HOME) mHomeInFlight = false;
+                            handleLoadError(null);
+                        });
 
         mActions.add(updateAction);
     }
@@ -2346,6 +2371,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
     public boolean isHomeSection() {
         return isSection(MediaGroup.TYPE_HOME);
+    }
+
+    public boolean isOfflineSection() {
+        return isSection(OFFLINE_SECTION_ID);
     }
 
     public boolean isHistorySection() {

@@ -139,13 +139,13 @@ public class RemoteControlData extends DataChangeBase {
 
         // null
         // null
-        mIsDeviceLinkEnabled = Helpers.parseBoolean(split, 2, false);
+        mIsDeviceLinkEnabled = Helpers.parseBoolean(split, 2, true); // Electric Eel: the phone can connect
         mIsFinishOnDisconnectEnabled = Helpers.parseBoolean(split, 3, false);
         mIsConnectMessagesEnabled = Helpers.parseBoolean(split, 4, false);
         mIsRemoteHistoryDisabled = Helpers.parseBoolean(split, 5, false);
         mLastVideo = Helpers.parseItem(split, 6, Video::fromString);
         mIsConnectedBefore = Helpers.parseBoolean(split, 7, false);
-        mIsDialEnabled = Helpers.parseBoolean(split, 8, false);
+        mIsDialEnabled = Helpers.parseBoolean(split, 8, true); // Electric Eel: in the phone's cast list without a code
         mDialUdn = Helpers.parseStr(split, 9);
     }
 

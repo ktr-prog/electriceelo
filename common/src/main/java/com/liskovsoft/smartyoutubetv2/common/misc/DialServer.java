@@ -63,6 +63,21 @@ public class DialServer {
      */
     private static final String MANUFACTURER = "Electric Eel";
     private static DialServer sInstance;
+    /** for the download dialog (Oma & Opa): what the server did, to see why a phone may not list the TV */
+    public static volatile int sSearches;
+    public static volatile int sDescriptions;
+    public static volatile int sLaunches;
+    @androidx.annotation.Nullable
+    public static volatile String sProblem;
+
+    public static boolean isRunning() {
+        return sInstance != null && sInstance.mRunning;
+    }
+
+    @androidx.annotation.Nullable
+    public static String name() {
+        return sInstance != null ? sInstance.mFriendlyName : null;
+    }
 
     private final Context mContext;
     private final String mUdn;
@@ -133,8 +148,27 @@ public class DialServer {
             mSsdpSocket = new MulticastSocket(null);
             mSsdpSocket.setReuseAddress(true);
             mSsdpSocket.bind(new InetSocketAddress(SSDP_PORT));
-            mSsdpSocket.joinGroup(InetAddress.getByName(SSDP_ADDRESS));
+            // On each network of the device (Wi-Fi and cable), not only the default one: there the phone's searches may not arrive
+            InetSocketAddress group = new InetSocketAddress(InetAddress.getByName(SSDP_ADDRESS), SSDP_PORT);
+            boolean joined = false;
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                try {
+                    if (ni.isUp() && !ni.isLoopback() && ni.supportsMulticast() && hasIpv4(ni)) {
+                        mSsdpSocket.joinGroup(group, ni);
+                        joined = true;
+                    }
+                } catch (IOException e) {
+                    Log.w(TAG, "SSDP join %s: %s", ni.getName(), e.getMessage());
+                }
+            }
+            if (!joined) {
+                mSsdpSocket.joinGroup(InetAddress.getByName(SSDP_ADDRESS));
+            }
             Log.d(TAG, "SSDP listening");
+            sProblem = null;
+            Thread notify = new Thread(this::runNotify, "DialNotify");
+            notify.setDaemon(true);
+            notify.start();
 
             byte[] buffer = new byte[2048];
             while (mRunning) {
@@ -145,39 +179,125 @@ public class DialServer {
                     continue;
                 }
                 String st = getHeader(request, "ST");
-                if (!DIAL_ST.equals(st) && !"ssdp:all".equals(st)) {
+                if (st == null) {
                     continue;
                 }
-                answerSearch(packet.getAddress(), packet.getPort());
+                if (DIAL_ST.equals(st) || "ssdp:all".equals(st)) {
+                    sSearches++;
+                    answerSearch(packet.getAddress(), packet.getPort(), DIAL_ST);
+                } else if ("urn:dial-multiscreen-org:device:dial:1".equals(st) || "upnp:rootdevice".equals(st)) {
+                    sSearches++;
+                    answerSearch(packet.getAddress(), packet.getPort(), st);
+                }
             }
         } catch (IOException e) {
             if (mRunning) {
                 Log.e(TAG, "SSDP error: %s", e.getMessage());
+                sProblem = "Suche im Netz: " + e.getMessage();
             }
         } finally {
             closeQuietly(mSsdpSocket);
         }
     }
 
-    private void answerSearch(InetAddress address, int port) throws UnsupportedEncodingException {
-        String ip = getLocalIp();
+    /** "here I am" into the network now and then (and at the start): phones that only listen find the TV too */
+    private void runNotify() {
+        try {
+            Thread.sleep(1_000);
+            while (mRunning) {
+                for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    String ip = ipv4(ni);
+                    if (ip == null || !ni.isUp() || ni.isLoopback() || !ni.supportsMulticast()) {
+                        continue;
+                    }
+                    for (String nt : new String[] {"upnp:rootdevice", "urn:dial-multiscreen-org:device:dial:1", DIAL_ST}) {
+                        String msg = "NOTIFY * HTTP/1.1\r\n" +
+                                "HOST: " + SSDP_ADDRESS + ":" + SSDP_PORT + "\r\n" +
+                                "CACHE-CONTROL: max-age=1800\r\n" +
+                                "LOCATION: http://" + ip + ":" + HTTP_PORT + "/dd.xml\r\n" +
+                                "NT: " + nt + "\r\n" +
+                                "NTS: ssdp:alive\r\n" +
+                                "SERVER: Linux/" + Build.VERSION.RELEASE + " UPnP/1.0 ElectricEel/1.0\r\n" +
+                                "USN: uuid:" + mUdn + "::" + nt + "\r\n" +
+                                "BOOTID.UPNP.ORG: 1\r\n" +
+                                "\r\n";
+                        byte[] data = msg.getBytes("UTF-8");
+                        try (MulticastSocket socket = new MulticastSocket()) {
+                            socket.setNetworkInterface(ni);
+                            socket.setTimeToLive(4);
+                            socket.send(new DatagramPacket(data, data.length, InetAddress.getByName(SSDP_ADDRESS), SSDP_PORT));
+                        } catch (IOException e) {
+                            Log.d(TAG, "NOTIFY %s: %s", ni.getName(), e.getMessage());
+                        }
+                    }
+                }
+                Thread.sleep(30_000);
+            }
+        } catch (InterruptedException | IOException | RuntimeException ignored) {
+        }
+    }
+
+    private static boolean hasIpv4(NetworkInterface ni) {
+        return ipv4(ni) != null;
+    }
+
+    @androidx.annotation.Nullable
+    private static String ipv4(NetworkInterface ni) {
+        for (InetAddress address : Collections.list(ni.getInetAddresses())) {
+            if (address instanceof Inet4Address && !address.isLoopbackAddress()) {
+                return address.getHostAddress();
+            }
+        }
+        return null;
+    }
+
+    /** our address on the network the phone is on (its first three numbers alike), else the first one */
+    @androidx.annotation.Nullable
+    private static String localIpFor(InetAddress peer) {
+        try {
+            byte[] p = peer.getAddress();
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (java.net.InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    InetAddress a = ia.getAddress();
+                    if (!(a instanceof Inet4Address) || p.length != 4) continue;
+                    int prefix = ia.getNetworkPrefixLength();
+                    int mine = java.nio.ByteBuffer.wrap(a.getAddress()).getInt();
+                    int theirs = java.nio.ByteBuffer.wrap(p).getInt();
+                    int mask = prefix <= 0 ? 0 : prefix >= 32 ? -1 : -1 << (32 - prefix);
+                    if ((mine & mask) == (theirs & mask)) {
+                        return a.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return getLocalIp();
+    }
+
+    private void answerSearch(InetAddress address, int port, String st) throws UnsupportedEncodingException {
+        String ip = localIpFor(address);
         if (ip == null) {
+            sProblem = "Keine eigene Netzwerkadresse gefunden";
             return;
         }
         String response = "HTTP/1.1 200 OK\r\n" +
                 "CACHE-CONTROL: max-age=1800\r\n" +
+                "DATE: " + new java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US).format(new java.util.Date()) + "\r\n" +
                 "EXT:\r\n" +
                 "LOCATION: http://" + ip + ":" + HTTP_PORT + "/dd.xml\r\n" +
                 "SERVER: Linux/" + Build.VERSION.RELEASE + " UPnP/1.0 ElectricEel/1.0\r\n" +
-                "ST: " + DIAL_ST + "\r\n" +
-                "USN: uuid:" + mUdn + "::" + DIAL_ST + "\r\n" +
+                "ST: " + st + "\r\n" +
+                "USN: uuid:" + mUdn + "::" + st + "\r\n" +
                 "BOOTID.UPNP.ORG: 1\r\n" +
+                "CONFIGID.UPNP.ORG: 1\r\n" +
                 "\r\n";
         byte[] data = response.getBytes("UTF-8");
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.send(new DatagramPacket(data, data.length, address, port));
         } catch (IOException e) {
             Log.e(TAG, "SSDP reply failed: %s", e.getMessage());
+            sProblem = "Antwort ans Handy: " + e.getMessage();
         }
     }
 
@@ -205,6 +325,7 @@ public class DialServer {
         } catch (IOException e) {
             if (mRunning) {
                 Log.e(TAG, "HTTP error: %s", e.getMessage());
+                sProblem = "Port " + HTTP_PORT + ": " + e.getMessage();
             }
         } finally {
             // Stopped before it was bound, the stop had nothing to close: the port would stay taken, and the next start couldn't bind it
@@ -258,17 +379,27 @@ public class DialServer {
             }
 
             OutputStream out = socket.getOutputStream();
-            String ip = getLocalIp();
+            String ip = socket.getLocalAddress() instanceof Inet4Address ? socket.getLocalAddress().getHostAddress() : getLocalIp();
             String base = "http://" + ip + ":" + HTTP_PORT;
             String appPath = "/apps/" + APP_NAME;
 
+            Map<String, String> cors = new HashMap<>();
+            cors.put("Access-Control-Allow-Origin", "*");
             if ("GET".equals(method) && path.startsWith("/dd.xml")) {
-                respond(out, "200 OK", "text/xml; charset=utf-8", deviceDescription(),
-                        Collections.singletonMap("Application-URL", base + "/apps/"));
+                sDescriptions++;
+                Map<String, String> h = new HashMap<>(cors);
+                h.put("Application-URL", base + "/apps/");
+                respond(out, "200 OK", "text/xml; charset=utf-8", deviceDescription(base), h);
+            } else if ("OPTIONS".equals(method)) {
+                Map<String, String> h = new HashMap<>(cors);
+                h.put("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+                h.put("Access-Control-Allow-Headers", "Content-Type, Origin");
+                respond(out, "204 No Content", null, null, h);
             } else if ("GET".equals(method) && stripSlash(path).equals(appPath)) {
-                respond(out, "200 OK", "text/xml; charset=utf-8", appStatus(), null);
+                respond(out, "200 OK", "text/xml; charset=utf-8", appStatus(base + appPath), cors);
             } else if ("POST".equals(method) && stripSlash(path).equals(appPath)) {
                 String pairingCode = parseForm(body).get("pairingCode");
+                sLaunches++;
                 mAppRunning = true;
                 respond(out, "201 Created", null, null, Collections.singletonMap("Location", base + appPath + "/run"));
                 // The sender has the whole of its answer, as it had when the pairing ran apart from the request
@@ -276,7 +407,7 @@ public class DialServer {
                 onLaunch(pairingCode);
             } else if ("DELETE".equals(method) && path.startsWith(appPath)) {
                 mAppRunning = false;
-                respond(out, "200 OK", null, null, null);
+                respond(out, "200 OK", null, null, cors);
             } else {
                 respond(out, "404 Not Found", null, null, null);
             }
@@ -316,7 +447,11 @@ public class DialServer {
 
         // On the request's own thread, answered already: a thread per launch had no limit (see MAX_CLIENTS)
         try {
-            if (mRemoteControlService.registerPairingCode(pairingCode) && mOnLaunch != null) {
+            boolean ok = mRemoteControlService.registerPairingCode(pairingCode);
+            if (!ok) {
+                sProblem = "YouTube hat die Verbindung vom Handy nicht angenommen";
+            }
+            if (ok && mOnLaunch != null) {
                 mOnLaunch.run();
             }
         } catch (RuntimeException e) {
@@ -326,26 +461,39 @@ public class DialServer {
         }
     }
 
-    private String deviceDescription() {
-        return "<?xml version=\"1.0\"?>\n" +
-                "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">\n" +
+    /** with the DIAL service in its serviceList: without it the YouTube app doesn't list the device */
+    private String deviceDescription(String base) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                "<root xmlns=\"urn:schemas-upnp-org:device-1-0\" xmlns:r=\"urn:restful-tv-org:schemas:upnp-dd\">\n" +
                 "  <specVersion><major>1</major><minor>0</minor></specVersion>\n" +
+                "  <URLBase>" + base + "</URLBase>\n" +
                 "  <device>\n" +
                 "    <deviceType>urn:dial-multiscreen-org:device:dial:1</deviceType>\n" +
                 "    <friendlyName>" + escapeXml(mFriendlyName) + "</friendlyName>\n" +
                 "    <manufacturer>" + MANUFACTURER + "</manufacturer>\n" +
                 "    <modelName>" + escapeXml(Build.MODEL) + "</modelName>\n" +
                 "    <UDN>uuid:" + mUdn + "</UDN>\n" +
+                "    <serviceList>\n" +
+                "      <service>\n" +
+                "        <serviceType>urn:dial-multiscreen-org:service:dial:1</serviceType>\n" +
+                "        <serviceId>urn:dial-multiscreen-org:serviceId:dial</serviceId>\n" +
+                "        <controlURL>/ssdp/notfound</controlURL>\n" +
+                "        <eventSubURL>/ssdp/notfound</eventSubURL>\n" +
+                "        <SCPDURL>/ssdp/notfound</SCPDURL>\n" +
+                "      </service>\n" +
+                "    </serviceList>\n" +
                 "  </device>\n" +
                 "</root>";
     }
 
-    private String appStatus() {
+    /** no additionalData: the phone then sends a pairing code with the launch, which is registered for our screen (see onLaunch) */
+    private String appStatus(String appUrl) {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                 "<service xmlns=\"urn:dial-multiscreen-org:schemas:dial\" dialVer=\"1.7\">\n" +
                 "  <name>" + APP_NAME + "</name>\n" +
-                "  <options allowStop=\"false\"/>\n" +
+                "  <options allowStop=\"true\"/>\n" +
                 "  <state>" + (mAppRunning ? "running" : "stopped") + "</state>\n" +
+                (mAppRunning ? "  <link rel=\"run\" href=\"run\"/>\n" : "") +
                 "</service>";
     }
 

@@ -18,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 public final class OmaOpaSetup {
     private static final String TAG = "OmaOpaSetup";
     private static boolean sNetChecked;
+    private static boolean sRemoteStarted;
 
     private OmaOpaSetup() {
     }
@@ -47,6 +48,26 @@ public final class OmaOpaSetup {
                 Log.w(TAG, "setup v2: " + t);
             }
             p.edit().putBoolean("setup_v2", true).apply();
+        }
+        if (!p.getBoolean("setup_v3", false)) {
+            try {
+                // casting without a code: the TV shows in the YouTube app's cast list on the same Wi-Fi (DIAL), and the code works too
+                com.liskovsoft.smartyoutubetv2.common.prefs.RemoteControlData rc =
+                        com.liskovsoft.smartyoutubetv2.common.prefs.RemoteControlData.instance(context);
+                rc.enableDeviceLink(true);
+                rc.enableDial(true);
+            } catch (Throwable t) {
+                Log.w(TAG, "setup v3: " + t);
+            }
+            p.edit().putBoolean("setup_v3", true).apply();
+        }
+        if (!sRemoteStarted) {
+            sRemoteStarted = true;
+            try {
+                com.liskovsoft.smartyoutubetv2.common.utils.Utils.updateRemoteControlService(context);
+            } catch (Throwable t) {
+                Log.w(TAG, "remote: " + t);
+            }
         }
     }
 

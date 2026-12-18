@@ -116,6 +116,18 @@ public final class OfflineDialog {
         if (st.lastError != null) {
             sb.append("Letztes Problem: ").append(st.lastError).append("\n");
         }
+        // casting without a code: is the TV announced on the network, and did a phone ask
+        if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.isRunning()) {
+            sb.append("Im WLAN sichtbar als „").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.name()).append("“ – ")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSearches).append(" Suchen, ")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sDescriptions).append(" Abrufe, ")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLaunches).append(" Verbindungen\n");
+        } else {
+            sb.append("Im WLAN nicht sichtbar (Dienst läuft nicht)\n");
+        }
+        if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem != null) {
+            sb.append("WLAN-Problem: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem).append("\n");
+        }
         sb.append("Offline verfügbar: ").append(st.savedCount).append(st.savedCount == 1 ? " Video" : " Videos")
                 .append(" (").append(gb(st.savedBytes)).append(")");
         return sb.toString();

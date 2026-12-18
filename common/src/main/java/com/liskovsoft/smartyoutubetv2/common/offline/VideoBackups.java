@@ -566,18 +566,71 @@ public final class VideoBackups {
     // ---- the own request (as Radio.fx): the player of a client that still gets direct links (the app's own often gets SABR only) ----
     private static final String VIS_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 
+    private static final String WEB_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+
+    /**
+     * The visitor id of YouTube's web page (as Radio.fx): without it the player answers "Sign in to confirm you're not a bot". Kept a
+     * day; a fresh one when YouTube refuses the kept one.
+     */
+    @Nullable
+    private static String visitorData(boolean fresh) {
+        SharedPreferences p = prefs();
+        String v = p.getString("visitor", null);
+        if (!fresh && v != null && System.currentTimeMillis() - p.getLong("visitor_at", 0) < 24 * 3600_000L) {
+            return v;
+        }
+        Request req = new Request.Builder().url("https://www.youtube.com/")
+                .header("User-Agent", WEB_UA).header("Accept-Language", "en-US,en;q=0.9").build();
+        try (Response resp = client().newCall(req).execute()) {
+            if (resp.body() == null) {
+                return null;
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"visitorData\":\"([^\"]+)\"").matcher(resp.body().string());
+            if (m.find()) {
+                v = m.group(1);
+                p.edit().putString("visitor", v).putLong("visitor_at", System.currentTimeMillis()).apply();
+                return v;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "visitor: " + e);
+        }
+        return null;
+    }
+
+    /** tries: the kept visitor id, a fresh one, none */
     @Nullable
     private static Job fetchDirect(String videoId) {
+        String kept = visitorData(false);
+        Job j = fetchDirect(videoId, kept);
+        if (j == null && sLastError != null && sLastError.contains("LOGIN_REQUIRED")) {
+            String fresh = visitorData(true);
+            if (fresh != null && !fresh.equals(kept)) {
+                j = fetchDirect(videoId, fresh);
+            }
+        }
+        if (j == null && kept != null) {
+            String err = sLastError;
+            j = fetchDirect(videoId, null);
+            if (j == null) sLastError = err;
+        }
+        return j;
+    }
+
+    @Nullable
+    private static Job fetchDirect(String videoId, @Nullable String visitor) {
         try {
             org.json.JSONObject client = new org.json.JSONObject()
                     .put("clientName", "VISIONOS").put("clientVersion", "1.02").put("deviceMake", "Apple").put("deviceModel", "RealityDevice17,1")
                     .put("userAgent", VIS_UA).put("osName", "visionOS").put("osVersion", "26.5.23O471").put("hl", "en").put("gl", "US");
+            if (visitor != null) client.put("visitorData", visitor);
             org.json.JSONObject body = new org.json.JSONObject()
                     .put("context", new org.json.JSONObject().put("client", client))
                     .put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true)
                     .put("playbackContext", new org.json.JSONObject().put("contentPlaybackContext",
                             new org.json.JSONObject().put("html5Preference", "HTML5_PREF_WANTS")));
-            Request req = new Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            Request.Builder rb = new Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false");
+            if (visitor != null) rb.header("X-Goog-Visitor-Id", visitor);
+            Request req = rb
                     .header("Content-Type", "application/json").header("X-YouTube-Client-Name", "101").header("X-YouTube-Client-Version", "1.02")
                     .header("Origin", "https://www.youtube.com").header("User-Agent", VIS_UA)
                     .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), body.toString()))

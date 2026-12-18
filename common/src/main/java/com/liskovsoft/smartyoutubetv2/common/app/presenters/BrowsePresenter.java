@@ -310,6 +310,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         int uploadsType = getMainUIData().isUploadsOldLookEnabled() ? BrowseSection.TYPE_GRID : BrowseSection.TYPE_MULTI_GRID;
 
         mSectionsMapping.put(MediaGroup.TYPE_HOME, new BrowseSection(MediaGroup.TYPE_HOME, getContext().getString(R.string.header_home), BrowseSection.TYPE_ROW, R.drawable.icon_home, false));
+        // Electric Eel (Oma & Opa): the first page connects the phone, the third shows the saved videos (see initPinnedSections)
+        mSectionsMapping.put(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID,
+                new BrowseSection(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID, "Verbinden", BrowseSection.TYPE_ERROR,
+                        R.drawable.icon_cast, false, new com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage(getContext())));
+        mSectionsMapping.put(OFFLINE_SECTION_ID, new BrowseSection(OFFLINE_SECTION_ID, "Offline", BrowseSection.TYPE_GRID, R.drawable.icon_offline, false));
         mSectionsMapping.put(MediaGroup.TYPE_SHORTS, new BrowseSection(MediaGroup.TYPE_SHORTS, getContext().getString(R.string.header_shorts), BrowseSection.TYPE_SHORTS_GRID, R.drawable.icon_shorts));
         mSectionsMapping.put(MediaGroup.TYPE_KIDS_HOME, new BrowseSection(MediaGroup.TYPE_KIDS_HOME, getContext().getString(R.string.header_kids_home), BrowseSection.TYPE_ROW, R.drawable.icon_kids_home));
         mSectionsMapping.put(MediaGroup.TYPE_SPORTS, new BrowseSection(MediaGroup.TYPE_SPORTS, getContext().getString(R.string.header_sports), BrowseSection.TYPE_ROW, R.drawable.icon_sports));
@@ -428,7 +433,30 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             moveSection(MediaGroup.TYPE_SUBSCRIPTIONS);
             moveSection(MediaGroup.TYPE_CHANNEL_UPLOADS);
         }
+
+        // Electric Eel (Oma & Opa): without Shorts, Kids, Sports, Live, Gaming, News, Music; first Verbinden, then Home (Empfohlen),
+        // then the saved videos
+        for (int removed : new int[] {MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_KIDS_HOME, MediaGroup.TYPE_SPORTS, MediaGroup.TYPE_LIVE,
+                MediaGroup.TYPE_GAMING, MediaGroup.TYPE_NEWS, MediaGroup.TYPE_MUSIC}) {
+            Helpers.removeIf(mSections, section -> section.getId() == removed);
+        }
+        for (int id : new int[] {OFFLINE_SECTION_ID, MediaGroup.TYPE_HOME, com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID}) {
+            Helpers.removeIf(mSections, section -> section.getId() == id);
+            BrowseSection section = mSectionsMapping.get(id);
+            if (section != null) {
+                mSections.add(0, section);
+            }
+        }
     }
+
+    /** the error-like page of the section is shown anew, if it's the one shown (see ConnectPage) */
+    public void reshowError(int sectionId, com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData data) {
+        if (getView() != null && mCurrentSection != null && mCurrentSection.getId() == sectionId) {
+            getView().showError(data);
+        }
+    }
+
+    public static final int OFFLINE_SECTION_ID = 9102;
 
     /**
      * To the top of the sidebar, when it's shown
@@ -458,6 +486,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
     private void initLocalGridMapping() {
         mLocalGridMappings.put(MediaGroup.TYPE_PLAYBACK_QUEUE, () -> Playlist.instance().getAllReversed());
+        mLocalGridMappings.put(OFFLINE_SECTION_ID, () -> com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.offlineVideos(getContext()));
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_CHANNELS, this::getBlockedChannels);
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_AI_CHANNELS, () -> AiSListManager.instance(getContext()).getBlockedChannels());
     }
@@ -568,12 +597,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         // clean up (profile changed etc)
         getView().removeAllSections();
 
-        int bootSectionId = getSidebarService().getBootSectionId();
-
-        // Empty Home on first run fix. Switch to something non-empty.
-        if (!getSignInService().isSigned() && VideoStateService.instance(getContext()).isEmpty()) {
-            bootSectionId = MediaGroup.TYPE_MUSIC;
-        }
+        // Electric Eel (Oma & Opa): it always starts on the Verbinden page
+        int bootSectionId = com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID;
 
         int index = 0;
 

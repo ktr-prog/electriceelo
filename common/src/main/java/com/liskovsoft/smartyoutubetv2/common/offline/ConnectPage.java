@@ -1,0 +1,96 @@
+package com.liskovsoft.smartyoutubetv2.common.offline;
+
+import android.content.Context;
+
+import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
+import com.liskovsoft.smartyoutubetv2.common.prefs.RemoteControlData;
+import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
+
+import io.reactivex.disposables.Disposable;
+
+/**
+ * The first page (Oma & Opa): only a message in the middle. Connected to a phone: "Verbunden" with a tick. Else the TV code to connect
+ * the phone with, and in a few words how: the phone then controls what plays here.
+ */
+public final class ConnectPage implements ErrorFragmentData {
+    public static final int SECTION_ID = 9101;
+    private static volatile boolean sConnected;
+    private static volatile String sDevice;
+    private static volatile String sCode;
+    private static Disposable sCodeAction;
+    private final Context mContext;
+
+    public ConnectPage(Context context) {
+        mContext = context.getApplicationContext();
+        loadCode();
+    }
+
+    /** a phone connected or left (see RemoteController) */
+    public static void setConnected(boolean connected, String device) {
+        sConnected = connected;
+        sDevice = device;
+    }
+
+    private void loadCode() {
+        if (sCodeAction != null && !sCodeAction.isDisposed()) {
+            return;
+        }
+        sCodeAction = YouTubeServiceManager.instance().getRemoteControlService().getPairingCodeObserve()
+                .subscribe(code -> {
+                    sCode = code;
+                    refreshIfShown();
+                }, error -> {
+                });
+    }
+
+    private void refreshIfShown() {
+        try {
+            BrowsePresenter p = BrowsePresenter.instance(mContext);
+            android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            h.post(() -> p.reshowError(SECTION_ID, this));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean isConnected() {
+        return sConnected || RemoteControlData.instance(mContext).isConnectedBefore();
+    }
+
+    @Override
+    public void onAction() {
+        // connected anew: a fresh code
+        sCode = null;
+        if (sCodeAction != null) sCodeAction.dispose();
+        loadCode();
+        refreshIfShown();
+    }
+
+    @Override
+    public String getMessage() {
+        if (isConnected()) {
+            return "✓  Verbunden" + (sDevice != null ? " mit " + sDevice : "") + "\n\n"
+                    + "Videos vom Handy aus auf den Fernseher schicken: in der YouTube-App ein Video öffnen und oben auf das Fernseher-Symbol tippen.";
+        }
+        String code = sCode != null ? formatCode(sCode) : "…";
+        return "Mit dem Handy verbinden\n\n"
+                + "In der YouTube-App auf dem Handy: Profilbild → Einstellungen → Auf Fernseher ansehen → Mit TV-Code verbinden, "
+                + "und diesen Code eingeben:\n\n" + code + "\n\n"
+                + "Danach steuert das Handy, was hier läuft.";
+    }
+
+    @Override
+    public String getActionText() {
+        return isConnected() ? null : "Neuer Code";
+    }
+
+    private static String formatCode(String code) {
+        String c = code.replaceAll("\\s", "");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < c.length(); i++) {
+            if (i > 0 && i % 3 == 0) sb.append(' ');
+            sb.append(c.charAt(i));
+        }
+        return sb.toString();
+    }
+}

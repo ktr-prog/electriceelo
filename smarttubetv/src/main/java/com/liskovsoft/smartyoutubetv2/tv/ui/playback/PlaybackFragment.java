@@ -1454,7 +1454,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     }
 
     private static String getVideoTitle(Video video) {
-        return video.getTitleFull() != null ? video.getTitleFull() : "...";
+        String title = video.getTitleFull() != null ? video.getTitleFull() : "...";
+        // Electric Eel offline: it plays from the saved copy, not from the line
+        if (video.videoId != null && video.videoId.equals(com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.playingOfflineId())) {
+            title = "⬇ Offline  ·  " + title;
+        }
+        return title;
     }
 
     @Override

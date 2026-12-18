@@ -574,6 +574,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 //}
                 registerVolumeObserver();
                 mRemoteControlData.setConnectedBefore(true);
+                com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.setConnected(true, command.getDeviceName());
                 break;
             case Command.TYPE_DISCONNECTED:
                 // NOTE: there are possible false calls when mobile client unloaded from the memory.
@@ -587,6 +588,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 //}
                 unregisterVolumeObserver();
                 mRemoteControlData.setConnectedBefore(false);
+                com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.setConnected(false, null);
                 break;
             case Command.TYPE_IDLE:
                 // Already connected

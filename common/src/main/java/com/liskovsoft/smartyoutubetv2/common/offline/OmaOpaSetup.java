@@ -1,0 +1,62 @@
+package com.liskovsoft.smartyoutubetv2.common.offline;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.provider.Settings;
+import android.util.Log;
+
+import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
+
+/**
+ * Electric Eel for Oma & Opa: the settings it starts with, set once also on an app that was installed before (no clock and no end time
+ * in the player, 480p for the quickest start), and the Wi-Fi settings once when the app starts without a line.
+ */
+public final class OmaOpaSetup {
+    private static final String TAG = "OmaOpaSetup";
+    private static boolean sNetChecked;
+
+    private OmaOpaSetup() {
+    }
+
+    public static void apply(Context context) {
+        SharedPreferences p = context.getSharedPreferences("video_backups", Context.MODE_PRIVATE);
+        if (!p.getBoolean("setup_v1", false)) {
+            try {
+                PlayerData pd = PlayerData.instance(context);
+                pd.setClockEnabled(false);
+                pd.setGlobalClockEnabled(false);
+                pd.setGlobalEndingTimeEnabled(false);
+                pd.setEndingTimeEnabled(false);
+                pd.setFormat(pd.getDefaultVideoFormat());
+                GeneralData.instance(context).setGlobalClockEnabled(false);
+            } catch (Throwable t) {
+                Log.w(TAG, "setup: " + t);
+            }
+            p.edit().putBoolean("setup_v1", true).apply();
+        }
+    }
+
+    /** once per start of the app: without a line, the Wi-Fi settings of the device open (then never again until the next start) */
+    public static void checkLine(Context context) {
+        if (sNetChecked) {
+            return;
+        }
+        sNetChecked = true;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkCapabilities caps = cm != null && cm.getActiveNetwork() != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+            boolean online = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            if (!online) {
+                Intent i = new Intent(Settings.ACTION_WIFI_SETTINGS);
+                if (!(context instanceof android.app.Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(i);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "line: " + t);
+        }
+    }
+}

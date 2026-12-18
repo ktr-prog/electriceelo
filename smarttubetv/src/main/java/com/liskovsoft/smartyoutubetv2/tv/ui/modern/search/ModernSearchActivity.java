@@ -45,4 +45,17 @@ public class ModernSearchActivity extends LeanbackActivity {
         super.finishReally();
         mFragment.onFinish();
     }
+
+    // Electric Eel (Oma & Opa): the music of the search screen (see MusicBed)
+    @Override
+    protected void onResume() {
+        super.onResume();
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.start(this);
+    }
+
+    @Override
+    protected void onPause() {
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.stop();
+        super.onPause();
+    }
 }

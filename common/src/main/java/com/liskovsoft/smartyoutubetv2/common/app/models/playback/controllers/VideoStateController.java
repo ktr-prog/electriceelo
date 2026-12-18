@@ -25,6 +25,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 public class VideoStateController extends BasePlayerController {
+    private static java.lang.ref.WeakReference<Video> sLastRestored;
     /**
      * The start of the video. Above 0, as a {@link Video#pendingPosMs} of 0 means "none".
      */
@@ -703,6 +704,15 @@ public class VideoStateController extends BasePlayerController {
             if (isLongVideo) {
                 state = new State(item, item.getPositionMs());
             }
+        }
+
+        // Electric Eel (Oma & Opa): a video opened always starts from its beginning. Only the same opening again (a reload after an
+        // error, a refresh of the streams: the same Video object) goes on where it was.
+        if (!item.isLive) {
+            if (sLastRestored == null || sLastRestored.get() != item) {
+                state = null;
+            }
+            sLastRestored = new java.lang.ref.WeakReference<>(item);
         }
 
         // Set actual position for live videos with uncommon length. At 0 its position was reset with its speed kept (see resetPosition):

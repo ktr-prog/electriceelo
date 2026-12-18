@@ -256,6 +256,7 @@ public class VideoLoaderController extends BasePlayerController {
      * when it came next, not when the user opened it (see skipMembersVideo). Null once a video starts another way (see onNewVideo).
      */
     private Video mStartVideo;
+    private Video mCountedVideo;
     private String mStartTrigger;
     /**
      * The videos skipped in a row for only the channel's members watching them (see skipMembersVideo), till one plays
@@ -401,6 +402,12 @@ public class VideoLoaderController extends BasePlayerController {
 
         // Loaded (again): it has media to play (see stopEndedLive)
         mStoppedLiveVideoId = null;
+
+        // Electric Eel offline: a play counts for the order of the offline page (a reload is the same Video object: once)
+        if (item != mCountedVideo) {
+            mCountedVideo = item;
+            VideoBackups.countPlay(getContext(), item.videoId);
+        }
 
         // Not started by openVideoInt (a card, a link, the queue): it didn't come next. A reload is of the same video.
         if (item != mStartVideo) {
@@ -930,9 +937,11 @@ public class VideoLoaderController extends BasePlayerController {
         File backup = Helpers.equals(video.videoId, mBrokenBackupId) ? null : VideoBackups.find(getContext(), video.videoId);
         if (backup != null) {
             openBackup(video, backup);
+            getPlayer().setTitle("⬇ Offline  ·  " + video.getTitle());
             return;
         }
         mBackupVideoId = null;
+        VideoBackups.setPlayingOffline(null);
 
         if (mPrefetchedFormatInfo == null || !Helpers.equals(video.videoId, mPrefetchVideoId)) {
             VideoStarts.onFetch(video.videoId); // a prefetch was timed when it started
@@ -962,6 +971,7 @@ public class VideoLoaderController extends BasePlayerController {
             mPrefetchVideoId = null;
         }
         mBackupVideoId = video.videoId;
+        VideoBackups.setPlayingOffline(video.videoId);
         mStreamsExpireTimeMs = 0;
         VideoBackups.touch(backup);
         VideoBackups.setStreaming(false);
@@ -1178,7 +1188,11 @@ public class VideoLoaderController extends BasePlayerController {
         if (mFormatProtocol != null) {
             // it streams: the saving waits; the video is put on the list to be saved (720p60, see VideoBackups)
             VideoBackups.setStreaming(true);
-            VideoBackups.onWatched(getContext(), getVideo().videoId, getVideo().getTitle(), formatInfo);
+            // only what was picked, searched or cast: not what came next by itself (autoplay)
+            boolean autoplay = getVideo() == mStartVideo && (VideoStart.TRIGGER_AUTOPLAY.equals(mStartTrigger) || VideoStart.TRIGGER_QUEUE.equals(mStartTrigger));
+            if (!autoplay) {
+                VideoBackups.onWatched(getContext(), getVideo().videoId, getVideo().getTitle(), getVideo().author, formatInfo);
+            }
         }
 
         if (mFormatProtocol != null) {

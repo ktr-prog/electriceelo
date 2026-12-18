@@ -54,6 +54,7 @@ import java.util.Map;
 public final class VideoBackups {
     private static final String TAG = "VideoBackups";
     private static final long CHUNK = 5L * 1024 * 1024;           // as Radio.fx
+    private static final long THROTTLE_BPS = 200L * 1024;
     private static final long MIN_FREE = 1500L * 1024 * 1024;
     private static final long MAX_LENGTH_S = 3 * 60 * 60;          // longer videos (concerts of hours, streams) are not saved
     private static final long FORMATS_MAX_AGE_MS = 3 * 60 * 60 * 1000L;
@@ -190,6 +191,18 @@ public final class VideoBackups {
 
     // ------------------------------------------------------------------------------------------------------------- what plays
 
+    private static volatile String sPlayingOffline;
+
+    /** the video the player plays from its saved copy now (for the "Offline" in the player's title), null when it streams */
+    @Nullable
+    public static String playingOfflineId() {
+        return sPlayingOffline;
+    }
+
+    public static void setPlayingOffline(@Nullable String videoId) {
+        sPlayingOffline = videoId;
+    }
+
     /** a video streams (the download waits) or not (the download goes on) */
     public static void setStreaming(boolean streaming) {
         sStreaming = streaming;
@@ -204,15 +217,22 @@ public final class VideoBackups {
      * A video is watched (it streams): it is put on the list to be saved. The formats it streams from are kept for the download,
      * which picks its own (720p60) from them.
      */
-    public static void onWatched(Context context, @Nullable String videoId, @Nullable String title, @Nullable MediaItemFormatInfo info) {
+    public static void onWatched(Context context, @Nullable String videoId, @Nullable String title, @Nullable String author,
+                                 @Nullable MediaItemFormatInfo info) {
         if (TextUtils.isEmpty(videoId) || info == null) {
             return;
         }
         init(context);
         String t = !TextUtils.isEmpty(title) ? title : info.getTitle();
-        if (!TextUtils.isEmpty(t)) {
-            prefs().edit().putString("title_" + videoId, t).apply();
+        String a = !TextUtils.isEmpty(author) ? author : info.getAuthor();
+        SharedPreferences.Editor ed = prefs().edit();
+        if (!TextUtils.isEmpty(t)) ed.putString("title_" + videoId, t);
+        if (!TextUtils.isEmpty(a)) ed.putString("author_" + videoId, a);
+        try {
+            ed.putLong("len_" + videoId, Long.parseLong(info.getLengthSeconds()));
+        } catch (Exception ignored) {
         }
+        ed.apply();
         if (info.isLive() || find(sContext, videoId) != null) {
             return;
         }
@@ -328,7 +348,7 @@ public final class VideoBackups {
             List<String> q = queue();
             q.remove(videoId);
             saveQueue(q);
-            prefs().edit().remove("tries_" + videoId).remove("title_" + videoId).apply();
+            prefs().edit().remove("tries_" + videoId).apply();
         }
         for (String part : new String[] {".video.part", ".audio.part", ".mux.part"}) {
             //noinspection ResultOfMethodCallIgnored
@@ -354,11 +374,9 @@ public final class VideoBackups {
             try {
                 String next;
                 synchronized (LOCK) {
-                    while (sStreaming || queue().isEmpty()) {
-                        if (queue().isEmpty()) {
-                            sCurId = null;
-                        }
-                        LOCK.wait(sStreaming ? 5_000 : 60_000);
+                    while (queue().isEmpty()) {
+                        sCurId = null;
+                        LOCK.wait(60_000);
                     }
                     next = queue().get(0);
                 }
@@ -380,7 +398,7 @@ public final class VideoBackups {
                         }
                     }
                     Thread.sleep(20_000);
-                } // PAUSED: a video streams now; on later
+                } // PAUSED: on later
             } catch (InterruptedException e) {
                 return;
             } catch (Throwable t) {
@@ -405,7 +423,7 @@ public final class VideoBackups {
             job = fetch(videoId);
             if (job == null) {
                 Log.w(TAG, "no links for " + videoId + ": " + sLastError);
-                return sStreaming ? PAUSED : FAILED;
+                return FAILED;
             }
             sKnown.put(videoId, job);
         }
@@ -440,6 +458,7 @@ public final class VideoBackups {
             }
             sKnown.remove(videoId);
             sLastError = null;
+            saveThumb(videoId);
             return DONE;
         }
         sStep = "Ton";
@@ -472,6 +491,7 @@ public final class VideoBackups {
         }
         sKnown.remove(videoId);
         sLastError = null;
+        saveThumb(videoId);
         Log.i(TAG, "saved " + out.getPath() + " (" + out.length() / 1024 / 1024 + " MB)");
         return DONE;
     }
@@ -896,9 +916,6 @@ public final class VideoBackups {
         byte[] buf = new byte[64 * 1024];
         int errors = 0;
         while (true) {
-            if (sStreaming) {
-                return PAUSED;
-            }
             long have = file.length();
             sDone = have; sTotal = total;
             if (total > 0 && have >= total) {
@@ -939,10 +956,22 @@ public final class VideoBackups {
                 sTotal = total;
                 try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(file, true)) {
                     int n;
+                    long t0 = android.os.SystemClock.elapsedRealtime(), slow = 0;
                     while ((n = in.read(buf)) > 0) {
                         out.write(buf, 0, n);
                         got += n;
                         sDone = have + got;
+                        // while a video streams, the download keeps to a trickle (about 200 KB/s): the video has the line first
+                        if (sStreaming) {
+                            slow += n;
+                            long due = slow * 1000 / THROTTLE_BPS - (android.os.SystemClock.elapsedRealtime() - t0);
+                            if (due > 0) {
+                                Thread.sleep(due);
+                            }
+                        } else {
+                            slow = 0;
+                            t0 = android.os.SystemClock.elapsedRealtime();
+                        }
                     }
                 }
                 errors = 0;
@@ -1077,6 +1106,97 @@ public final class VideoBackups {
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------- the offline page
+
+    private static File thumbFile(Context context, String videoId) {
+        File d = new File(dir(context), "thumbs");
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return new File(d, videoId + ".jpg");
+    }
+
+    /** the card's picture, kept for the offline page (also without a line) */
+    private static void saveThumb(String videoId) {
+        File f = thumbFile(sContext, videoId);
+        if (f.isFile() && f.length() > 0) return;
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg").openConnection();
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(20000);
+            if (c.getResponseCode() == 200) {
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {
+                    out.write(readAll(in));
+                }
+            }
+            c.disconnect();
+        } catch (Exception e) {
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
+    }
+
+    /** a video was opened (not a reload): it counts for the order of the offline page */
+    public static void countPlay(Context context, @Nullable String videoId) {
+        if (TextUtils.isEmpty(videoId)) return;
+        init(context);
+        prefs().edit().putInt("plays_" + videoId, prefs().getInt("plays_" + videoId, 0) + 1).apply();
+    }
+
+    public static int plays(Context context, String videoId) {
+        init(context);
+        return prefs().getInt("plays_" + videoId, 0);
+    }
+
+    @Nullable
+    public static String title(Context context, String videoId) {
+        init(context);
+        return prefs().getString("title_" + videoId, null);
+    }
+
+    /** a card for a saved video (title, channel, its picture: the saved one, else YouTube's) */
+    public static com.liskovsoft.smartyoutubetv2.common.app.models.data.Video toVideo(Context context, String videoId) {
+        init(context);
+        com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v = new com.liskovsoft.smartyoutubetv2.common.app.models.data.Video();
+        v.videoId = videoId;
+        v.title = prefs().getString("title_" + videoId, "Video " + videoId);
+        String author = prefs().getString("author_" + videoId, null);
+        v.secondTitle = author;
+        v.author = author;
+        File th = thumbFile(context, videoId);
+        v.cardImageUrl = th.isFile() && th.length() > 0 ? android.net.Uri.fromFile(th).toString() : "https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg";
+        v.bgImageUrl = v.cardImageUrl;
+        return v;
+    }
+
+    /** the offline page: all saved videos, the ones played most first */
+    public static List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> offlineVideos(Context context) {
+        List<String> ids = new ArrayList<>();
+        for (File f : all(context)) {
+            String n = f.getName();
+            ids.add(n.substring(0, n.lastIndexOf('.')));
+        }
+        Collections.sort(ids, (x, y) -> Integer.compare(plays(context, y), plays(context, x)));
+        List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> list = new ArrayList<>();
+        for (String id : ids) list.add(toVideo(context, id));
+        return list;
+    }
+
+    /** the saved videos whose title or channel has every word of the search (also without a line) */
+    public static List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> search(Context context, @Nullable String query) {
+        List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> list = new ArrayList<>();
+        if (TextUtils.isEmpty(query)) return list;
+        String[] words = query.toLowerCase(java.util.Locale.ROOT).trim().split("\\s+");
+        for (com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v : offlineVideos(context)) {
+            String hay = ((v.title != null ? v.title : "") + " " + (v.author != null ? v.author : "")).toLowerCase(java.util.Locale.ROOT);
+            boolean all = true;
+            for (String w : words) {
+                if (!w.isEmpty() && !hay.contains(w)) { all = false; break; }
+            }
+            if (all) list.add(v);
+        }
+        return list;
     }
 
     /** for the clips of the start screen: the backups in random order */

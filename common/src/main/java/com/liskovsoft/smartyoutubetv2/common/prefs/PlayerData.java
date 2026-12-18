@@ -1173,8 +1173,12 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
             }
         }
 
-        return formatItem != null ? formatItem : FormatItem.VIDEO_HD_AVC_30;
+        // Electric Eel (Oma & Opa): 480p for the quickest start on a slow line (VP9 where it decodes in hardware, else H.264)
+        return DeviceHelpers.isVP9ResolutionSupported(1080) ? VIDEO_SD480_VP9_30 : VIDEO_SD480_AVC_30;
     }
+
+    public static final FormatItem VIDEO_SD480_VP9_30 = com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem.fromVideoSpec("854,480,30,vp9", false);
+    public static final FormatItem VIDEO_SD480_AVC_30 = com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem.fromVideoSpec("854,480,30,avc", false);
 
     public FormatItem getDefaultSubtitleFormat() {
         return FormatItem.SUBTITLE_NONE;
@@ -1231,7 +1235,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         // mIsAbsoluteDateEnabled
         mSeekPreviewMode = Helpers.parseInt(split, 3, SEEK_PREVIEW_SINGLE);
         mIsSeekConfirmPauseEnabled = Helpers.parseBoolean(split, 4, false);
-        mIsClockEnabled = Helpers.parseBoolean(split, 5, true);
+        mIsClockEnabled = Helpers.parseBoolean(split, 5, false);
         mIsRemainingTimeEnabled = Helpers.parseBoolean(split, 6, true);
         mBackgroundMode = Helpers.parseInt(split, 7, PlayerEngine.BACKGROUND_MODE_DEFAULT);
         // afrData was there
@@ -1270,9 +1274,9 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         mIsQualityInfoEnabled = Helpers.parseBoolean(split, 28, true);
         mIsSpeedPerVideoEnabled = Helpers.parseBoolean(split, 29, false);
         mAspectRatio = Helpers.parseFloat(split, 30, PlayerEngine.ASPECT_RATIO_DEFAULT);
-        mIsGlobalClockEnabled = Helpers.parseBoolean(split, 31, true);
+        mIsGlobalClockEnabled = Helpers.parseBoolean(split, 31, false);
         mIsTimeCorrectionEnabled = Helpers.parseBoolean(split, 32, true);
-        mIsGlobalEndingTimeEnabled = Helpers.parseBoolean(split, 33, true);
+        mIsGlobalEndingTimeEnabled = Helpers.parseBoolean(split, 33, false);
         mIsEndingTimeEnabled = Helpers.parseBoolean(split, 34, false);
         mIsDoubleRefreshRateEnabled = Helpers.parseBoolean(split, 35, true);
         mIsSeekConfirmPlayEnabled = Helpers.parseBoolean(split, 36, false);

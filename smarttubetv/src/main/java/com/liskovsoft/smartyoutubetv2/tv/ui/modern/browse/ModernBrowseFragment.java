@@ -221,6 +221,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         mic.setContentDescription("Offline gespeicherte Videos");
         mic.setOnClickListener(v -> com.liskovsoft.smartyoutubetv2.tv.ui.common.OfflineDialog.show(requireActivity()));
         mSearchBox.setOnClickListener(v -> {
+            com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.handOffToSearch();
             if (isChannelsSearch() || isSectionSearch()) {
                 showSearchKeyboard();
             } else {
@@ -662,6 +663,78 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         }
 
         logo.setVisibility(bridgeIcon != null || logoResId != 0 ? View.VISIBLE : View.GONE);
+        // Electric Eel (Oma & Opa): no (beta) logo; in its place the title of the 30 s piece playing behind (see setupNowPlaying)
+        logo.setVisibility(View.GONE);
+        setupNowPlaying(logo);
+    }
+
+    private android.widget.TextView mNowPlaying;
+    private final Runnable mNowPlayingTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mNowPlaying == null || getContext() == null) {
+                return;
+            }
+            String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
+            String title = id != null ? com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.title(getContext(), id) : null;
+            if (id != null) {
+                mNowPlaying.setText("▶  " + (title != null ? title : "Video"));
+                mNowPlaying.setVisibility(View.VISIBLE);
+            } else {
+                mNowPlaying.setVisibility(View.GONE);
+            }
+            mHandler.postDelayed(this, 1000);
+        }
+    };
+
+    /**
+     * Top right: what the 30 s piece behind the start screen is (see BackdropClips). Selected and pressed, it plays on, full screen, in
+     * the player, from where the piece is, as if it had been searched.
+     */
+    private void setupNowPlaying(View logo) {
+        if (!(logo.getParent() instanceof ViewGroup)) {
+            return;
+        }
+        mHandler.removeCallbacks(mNowPlayingTick);
+        if (mNowPlaying != null && mNowPlaying.getParent() == logo.getParent()) {
+            mHandler.post(mNowPlayingTick);
+            return;
+        }
+        ViewGroup bar = (ViewGroup) logo.getParent();
+        android.widget.TextView tv = new android.widget.TextView(getContext());
+        float dp = getResources().getDisplayMetrics().density;
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setTextColor(0xFFFFFFFF);
+        tv.setSingleLine(true);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setMaxWidth((int) (320 * dp));
+        tv.setPadding((int) (14 * dp), (int) (6 * dp), (int) (14 * dp), (int) (6 * dp));
+        tv.setFocusable(true);
+        tv.setVisibility(View.GONE);
+        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
+        normal.setCornerRadius(20 * dp);
+        normal.setColor(0x33FFFFFF);
+        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
+        focused.setCornerRadius(20 * dp);
+        focused.setColor(0xFFFFFFFF);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[] {android.R.attr.state_focused}, focused);
+        bg.addState(new int[] {}, normal);
+        tv.setBackground(bg);
+        tv.setOnFocusChangeListener((v, has) -> tv.setTextColor(has ? 0xFF000000 : 0xFFFFFFFF));
+        tv.setOnClickListener(v -> {
+            String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
+            if (id == null || getContext() == null) {
+                return;
+            }
+            com.liskovsoft.smartyoutubetv2.common.app.models.data.Video video =
+                    com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.toVideo(getContext(), id);
+            video.pendingPosMs = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentPositionMs();
+            com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(getContext()).openVideo(video);
+        });
+        bar.addView(tv);
+        mNowPlaying = tv;
+        mHandler.post(mNowPlayingTick);
     }
 
     // Rail

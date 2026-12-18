@@ -5,6 +5,7 @@ import android.content.Context;
 import com.liskovsoft.mediaserviceinterfaces.ContentService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions;
+import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
@@ -218,12 +219,23 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
 
         getView().clearSearch();
 
+        // Electric Eel (Oma & Opa): the saved videos that match come first, and they are found without a line too
+        java.util.List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> offline =
+                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.search(getContext(), searchText);
+        if (!offline.isEmpty()) {
+            VideoGroup offlineGroup = VideoGroup.from(offline);
+            offlineGroup.setTitle("Offline gespeichert");
+            getView().updateSearch(offlineGroup);
+        }
+        final boolean[] anyResult = {!offline.isEmpty()};
+
         mLoadAction = HiddenVideoResolver.resolveGroups(getContext(), contentService.getSearchObserve(searchText,
                 mUploadDateOptions | mDurationOptions | mTypeOptions | mFeatureOptions | mSortingOptions), null)
                 .subscribe(
                         mediaGroups -> {
                             Log.d(TAG, "Receiving results for '%s'", searchText);
                             for (MediaGroup mediaGroup : mediaGroups) {
+                                anyResult[0] = true;
                                 VideoGroup group = VideoGroup.from(mediaGroup);
                                 startPlayFirstVideo(group);
                                 getView().updateSearch(group);
@@ -235,10 +247,16 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
+                            // said, not swallowed (the search on the TV found nothing without a word why)
+                            MessageHelpers.showLongMessage(getContext(), (anyResult[0] ? "Nur Offline-Ergebnisse: " : "Suche ging nicht: ")
+                                    + error.getMessage());
                         },
                         () -> {
                             if (getView() != null) {
                                 getView().showProgressBar(false);
+                            }
+                            if (!anyResult[0]) {
+                                MessageHelpers.showMessage(getContext(), "Keine Ergebnisse für „" + searchText + "“");
                             }
                         }
                 );

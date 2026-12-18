@@ -45,6 +45,24 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
     private long mClipStart;
     private long mClipMs;
 
+    /** the saved video playing behind now, null when none (see ModernBrowseFragment#setupNowPlaying) */
+    private static volatile String sCurrentId;
+    private static volatile MediaPlayer sCurrentPlayer;
+
+    @androidx.annotation.Nullable
+    public static String currentId() {
+        return sCurrentId;
+    }
+
+    public static long currentPositionMs() {
+        MediaPlayer p = sCurrentPlayer;
+        try {
+            return p != null ? p.getCurrentPosition() : 0;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     public BackdropClips(Activity activity) {
         mActivity = activity;
     }
@@ -71,6 +89,9 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
 
     public void start() {
         VideoBackups.resume(mActivity);         // the videos still to be saved go on
+        sGentle = false;
+        com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.apply(mActivity);
+        com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.checkLine(mActivity);
         checkReadPermission();
         if (mRunning) {
             return;
@@ -87,12 +108,47 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
         }
     }
 
+    private static boolean sGentle;
+
+    /** the next stop is into the search: the piece's sound fades out under the search music (see MusicBed) instead of stopping */
+    public static void handOffToSearch() {
+        sGentle = true;
+    }
+
     public void stop() {
         mRunning = false;
+        sCurrentId = null;
+        sCurrentPlayer = null;
         mUi.removeCallbacksAndMessages(null);
         MediaPlayer p = mPlayer;
         mPlayer = null;
-        if (p != null) {
+        boolean gentle = sGentle;
+        sGentle = false;
+        if (p != null && gentle) {
+            // into the search: 1.2 s out, then gone
+            Handler h = new Handler(Looper.getMainLooper());
+            long t0 = SystemClock.uptimeMillis();
+            h.post(new Runnable() {
+                @Override
+                public void run() {
+                    float k = 1f - Math.min(1f, (SystemClock.uptimeMillis() - t0) / 1200f);
+                    try {
+                        p.setVolume(VOLUME * k * k, VOLUME * k * k);
+                    } catch (Exception ignored) {
+                    }
+                    if (k > 0f) {
+                        h.postDelayed(this, 40);
+                    } else {
+                        new Thread(() -> {
+                            try {
+                                p.release();
+                            } catch (Exception ignored) {
+                            }
+                        }, "backdrop-release").start();
+                    }
+                }
+            });
+        } else if (p != null) {
             try {
                 p.release();                     // right now: the video that is opened needs the decoder
             } catch (Exception ignored) {
@@ -164,6 +220,9 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
                         return;
                     }
                     m2.start();
+                    String n = f.getName();
+                    sCurrentId = n.substring(0, n.lastIndexOf('.'));
+                    sCurrentPlayer = m2;
                     mClipStart = SystemClock.uptimeMillis();
                     mUi.post(mTick);
                 });
@@ -215,6 +274,8 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
             return;
         }
         mPlayer = null;
+        sCurrentId = null;
+        sCurrentPlayer = null;
         mUi.removeCallbacks(mTick);
         if (mView != null) {
             mView.setAlpha(0f);

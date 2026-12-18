@@ -19,7 +19,6 @@ import androidx.annotation.Nullable;
 
 import com.liskovsoft.googlecommon.common.helpers.DefaultHeaders;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
-import com.liskovsoft.sharedutils.okhttp.OkHttpManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 
 import java.io.File;
@@ -32,11 +31,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
 
 /**
  * Backups of the watched videos, for a slow connection on the land.
@@ -58,7 +53,7 @@ import okhttp3.Response;
  */
 public final class VideoBackups {
     private static final String TAG = "VideoBackups";
-    private static final long CHUNK = 2L * 1024 * 1024;
+    private static final long CHUNK = 5L * 1024 * 1024;           // as Radio.fx
     private static final long MIN_FREE = 1500L * 1024 * 1024;
     private static final long MAX_LENGTH_S = 3 * 60 * 60;          // longer videos (concerts of hours, streams) are not saved
     private static final long FORMATS_MAX_AGE_MS = 3 * 60 * 60 * 1000L;
@@ -593,13 +588,12 @@ public final class VideoBackups {
         if (!fresh && v != null && System.currentTimeMillis() - p.getLong("visitor_at", 0) < 24 * 3600_000L) {
             return v;
         }
-        Request req = new Request.Builder().url("https://www.youtube.com/")
-                .header("User-Agent", WEB_UA).header("Accept-Language", "en-US,en;q=0.9").build();
-        try (Response resp = client().newCall(req).execute()) {
-            if (resp.body() == null) {
-                return null;
-            }
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"visitorData\":\"([^\"]+)\"").matcher(resp.body().string());
+        Map<String, String> hd = new HashMap<>();
+        hd.put("User-Agent", WEB_UA);
+        hd.put("Accept-Language", "en-US,en;q=0.9");
+        try {
+            String[] r = http("GET", "https://www.youtube.com/", hd, null);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"visitorData\":\"([^\"]+)\"").matcher(r[1]);
             if (m.find()) {
                 v = m.group(1);
                 p.edit().putString("visitor", v).putLong("visitor_at", System.currentTimeMillis()).apply();
@@ -680,7 +674,7 @@ public final class VideoBackups {
     }
 
     /** as the YouTube web page signs in (SAPISIDHASH), as Radio.fx */
-    private static void addAuth(Request.Builder rb, String cookie) throws Exception {
+    private static void addAuth(Map<String, String> hd, String cookie) throws Exception {
         String origin = "https://www.youtube.com";
         String ts = String.valueOf(System.currentTimeMillis() / 1000);
         String sid = cookieVal(cookie, "SAPISID");
@@ -692,7 +686,10 @@ public final class VideoBackups {
             if (auth.length() > 0) auth.append(' ');
             auth.append(p[0]).append(' ').append(ts).append('_').append(sha1(ts + " " + p[1] + " " + origin));
         }
-        rb.header("Cookie", cookie).header("Authorization", auth.toString()).header("X-Goog-AuthUser", "0").header("X-Origin", origin);
+        hd.put("Cookie", cookie);
+        hd.put("Authorization", auth.toString());
+        hd.put("X-Goog-AuthUser", "0");
+        hd.put("X-Origin", origin);
     }
 
     /** tries, as Radio.fx: signed in (with a cookie), the kept visitor id, a fresh one, none */
@@ -739,20 +736,21 @@ public final class VideoBackups {
                     .put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true)
                     .put("playbackContext", new org.json.JSONObject().put("contentPlaybackContext",
                             new org.json.JSONObject().put("html5Preference", "HTML5_PREF_WANTS")));
-            Request.Builder rb = new Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false");
-            if (visitor != null) rb.header("X-Goog-Visitor-Id", visitor);
-            if (cookie != null) addAuth(rb, cookie);
-            Request req = rb
-                    .header("Content-Type", "application/json").header("X-YouTube-Client-Name", "101").header("X-YouTube-Client-Version", "1.02")
-                    .header("Origin", "https://www.youtube.com").header("User-Agent", VIS_UA)
-                    .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), body.toString()))
-                    .build();
-            try (Response resp = client().newCall(req).execute()) {
-                if (resp.code() != 200 || resp.body() == null) {
-                    sLastError = "YouTube antwortete mit HTTP " + resp.code();
+            Map<String, String> hd = new LinkedHashMap<>();
+            hd.put("Content-Type", "application/json");
+            hd.put("X-YouTube-Client-Name", "101");
+            hd.put("X-YouTube-Client-Version", "1.02");
+            hd.put("Origin", "https://www.youtube.com");
+            hd.put("User-Agent", VIS_UA);
+            if (visitor != null) hd.put("X-Goog-Visitor-Id", visitor);
+            if (cookie != null) addAuth(hd, cookie);
+            String[] r = http("POST", "https://www.youtube.com/youtubei/v1/player?prettyPrint=false", hd, body.toString());
+            {
+                if (!"200".equals(r[0])) {
+                    sLastError = "YouTube antwortete mit HTTP " + r[0];
                     return null;
                 }
-                org.json.JSONObject pr = new org.json.JSONObject(resp.body().string());
+                org.json.JSONObject pr = new org.json.JSONObject(r[1]);
                 org.json.JSONObject ps = pr.optJSONObject("playabilityStatus");
                 String status = ps != null ? ps.optString("status") : "";
                 org.json.JSONObject sd = pr.optJSONObject("streamingData");
@@ -872,16 +870,29 @@ public final class VideoBackups {
 
     // ------------------------------------------------------------------------------------------------------------- download
 
-    private static OkHttpClient client() {
-        return OkHttpManager.instance().getClient().newBuilder()
-                .readTimeout(30, TimeUnit.SECONDS)
-                .connectTimeout(20, TimeUnit.SECONDS)
-                .build();
+    /** a plain request, exactly as Radio.fx makes it (HttpURLConnection, only the given headers): code and text */
+    private static String[] http(String method, String url, Map<String, String> headers, @Nullable String body) throws java.io.IOException {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(30000);
+        c.setReadTimeout(30000);
+        c.setRequestMethod(method);
+        for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
+        if (body != null) {
+            c.setDoOutput(true);
+            try (java.io.OutputStream o = c.getOutputStream()) {
+                o.write(body.getBytes("UTF-8"));
+            }
+        }
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        String text = in != null ? new String(readAll(in), "UTF-8") : "";
+        c.disconnect();
+        return new String[] {String.valueOf(code), text};
     }
 
-    /** one stream into the file, in pieces, from where it stopped; it pauses while a video streams */
+    /** one stream into the file, in pieces (as Radio.fx's downloader: plain connection, its User-Agent, Range), from where it stopped;
+     *  it pauses while a video streams */
     private static int download(String url, long total, File file) {
-        OkHttpClient client = client();
         byte[] buf = new byte[64 * 1024];
         int errors = 0;
         while (true) {
@@ -897,12 +908,14 @@ public final class VideoBackups {
             if (total > 0) {
                 end = Math.min(end, total - 1);
             }
-            Request req = new Request.Builder().url(url)
-                    .header("User-Agent", sUa)
-                    .header("Range", "bytes=" + have + "-" + end)
-                    .build();
-            try (Response resp = client.newCall(req).execute()) {
-                int code = resp.code();
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(30000);
+                c.setReadTimeout(30000);
+                c.setRequestProperty("User-Agent", sUa);
+                c.setRequestProperty("Range", "bytes=" + have + "-" + end);
+                int code = c.getResponseCode();
                 if (code == 416 && total <= 0) {
                     return DONE;                           // the length was unknown: it is all there
                 }
@@ -912,7 +925,7 @@ public final class VideoBackups {
                     return FAILED;                         // 403: the link ran out
                 }
                 if (total <= 0) {
-                    String cr = resp.header("Content-Range");             // bytes a-b/total
+                    String cr = c.getHeaderField("Content-Range");          // bytes a-b/total
                     if (cr != null && cr.contains("/")) {
                         total = parse(cr.substring(cr.indexOf('/') + 1));
                     }
@@ -922,12 +935,9 @@ public final class VideoBackups {
                     file.delete();                         // the whole file came: from the start
                     have = 0;
                 }
-                if (resp.body() == null) {
-                    return FAILED;
-                }
                 long got = 0;
                 sTotal = total;
-                try (InputStream in = resp.body().byteStream(); FileOutputStream out = new FileOutputStream(file, true)) {
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(file, true)) {
                     int n;
                     while ((n = in.read(buf)) > 0) {
                         out.write(buf, 0, n);
@@ -954,6 +964,8 @@ public final class VideoBackups {
                 } catch (InterruptedException ie) {
                     return PAUSED;
                 }
+            } finally {
+                if (c != null) c.disconnect();
             }
         }
     }

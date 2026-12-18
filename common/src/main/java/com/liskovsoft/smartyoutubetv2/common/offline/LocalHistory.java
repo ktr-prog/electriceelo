@@ -33,7 +33,9 @@ public final class LocalHistory {
     private static java.io.File[] files() {
         java.io.File movies = VideoBackups.sharedDir();
         return new java.io.File[] {
-                movies != null ? new java.io.File(movies, ".verlauf.json") : null,
+                // the one that can be read back after the app was installed anew: a "video" (by its name) beside the saved videos, read with
+                // the permission for videos; the others can't be read then (Android lets only media be), only written
+                movies != null ? new java.io.File(movies, ".verlauf.mp4") : null,
                 new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
                         "ElectricEel/verlauf.json"),
                 new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS),

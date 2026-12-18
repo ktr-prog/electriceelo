@@ -125,7 +125,8 @@ public final class VideoBackups {
                 for (File f : files) {
                     String n = f.getName();
                     int dot = n.lastIndexOf('.');
-                    if (dot > 0 && f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
+                    // (".verlauf.mp4" is the History, see LocalHistory: no video)
+                    if (dot > 0 && !n.startsWith(".") && f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
                         m.put(idOf(f), f);
                     }
                 }

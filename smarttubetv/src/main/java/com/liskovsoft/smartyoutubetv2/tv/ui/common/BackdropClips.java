@@ -99,11 +99,14 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         if (mRunning) {
             return;
         }
-        mList = VideoBackups.shuffled(mActivity);
+        mList = VideoBackups.byPlays(mActivity);
+        // nothing saved yet: the music instead
+        MusicBed.want(mActivity, "browse", mList.isEmpty());
         if (mList.isEmpty()) {
-            return;                              // nothing saved yet
+            return;
         }
-        mIndex = 0;
+        // on from where it was (most played first, down to never played), not from the first each time
+        mIndex = sNextIndex < mList.size() ? sNextIndex : 0;
         mRunning = true;
         ensureViews();
         if (mSurface != null) {
@@ -118,7 +121,17 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         sGentle = true;
     }
 
+    /** the next piece across starts of the screen */
+    private static int sNextIndex;
+
+    /** a dialog over the start screen (a video's menu): the pieces go on under it */
+    public static boolean keepUnderDialog() {
+        return com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted
+                == com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView.class;
+    }
+
     public void stop() {
+        MusicBed.want(mActivity, "browse", false);
         mRunning = false;
         sCurrentId = null;
         sCurrentPlayer = null;
@@ -198,13 +211,14 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             return;
         }
         if (mIndex >= mList.size()) {
-            mList = VideoBackups.shuffled(mActivity);
+            mList = VideoBackups.byPlays(mActivity);
             mIndex = 0;
             if (mList.isEmpty()) {
                 return;
             }
         }
         File f = mList.get(mIndex++);
+        sNextIndex = mIndex;
         if (!f.isFile()) {
             mUi.post(this::next);
             return;

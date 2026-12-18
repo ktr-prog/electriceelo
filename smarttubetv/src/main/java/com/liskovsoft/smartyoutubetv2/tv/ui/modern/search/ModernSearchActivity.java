@@ -50,12 +50,12 @@ public class ModernSearchActivity extends LeanbackActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.start(this);
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(this, "search", true);
     }
 
     @Override
     protected void onPause() {
-        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.stop();
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(this, "search", false);
         super.onPause();
     }
 }

@@ -314,7 +314,6 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mSectionsMapping.put(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID,
                 new BrowseSection(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID, "Verbinden", BrowseSection.TYPE_ERROR,
                         R.drawable.icon_cast, false, new com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage(getContext())));
-        mSectionsMapping.put(OFFLINE_SECTION_ID, new BrowseSection(OFFLINE_SECTION_ID, "Offline", BrowseSection.TYPE_GRID, R.drawable.icon_offline, false));
         mSectionsMapping.put(MediaGroup.TYPE_SHORTS, new BrowseSection(MediaGroup.TYPE_SHORTS, getContext().getString(R.string.header_shorts), BrowseSection.TYPE_SHORTS_GRID, R.drawable.icon_shorts));
         mSectionsMapping.put(MediaGroup.TYPE_KIDS_HOME, new BrowseSection(MediaGroup.TYPE_KIDS_HOME, getContext().getString(R.string.header_kids_home), BrowseSection.TYPE_ROW, R.drawable.icon_kids_home));
         mSectionsMapping.put(MediaGroup.TYPE_SPORTS, new BrowseSection(MediaGroup.TYPE_SPORTS, getContext().getString(R.string.header_sports), BrowseSection.TYPE_ROW, R.drawable.icon_sports));
@@ -438,11 +437,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         // then the saved videos
         for (int removed : new int[] {MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_KIDS_HOME, MediaGroup.TYPE_SPORTS, MediaGroup.TYPE_LIVE,
                 MediaGroup.TYPE_GAMING, MediaGroup.TYPE_NEWS, MediaGroup.TYPE_MUSIC, MediaGroup.TYPE_SUBSCRIPTIONS, MediaGroup.TYPE_CHANNEL_UPLOADS,
-                MediaGroup.TYPE_WATCH_LATER, MediaGroup.TYPE_NOTIFICATIONS, MediaGroup.TYPE_USER_PLAYLISTS, MediaGroup.TYPE_MY_VIDEOS}) {
+                MediaGroup.TYPE_WATCH_LATER, MediaGroup.TYPE_NOTIFICATIONS, MediaGroup.TYPE_USER_PLAYLISTS, MediaGroup.TYPE_MY_VIDEOS,
+                OFFLINE_SECTION_ID}) {
             Helpers.removeIf(mSections, section -> section.getId() == removed);
         }
-        // then the History (kept on the TV)
-        for (int id : new int[] {MediaGroup.TYPE_HISTORY, OFFLINE_SECTION_ID, MediaGroup.TYPE_HOME,
+        // then the History (kept on the TV; the saved videos are in it, deleted from its menu)
+        for (int id : new int[] {MediaGroup.TYPE_HISTORY, MediaGroup.TYPE_HOME,
                 com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID}) {
             Helpers.removeIf(mSections, section -> section.getId() == id);
             BrowseSection section = mSectionsMapping.get(id);

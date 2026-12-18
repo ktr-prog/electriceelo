@@ -380,6 +380,54 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         }
     }
 
+    // Electric Eel (Oma & Opa): the search goes on while typing
+    private String mTypedQuery;
+    private String mTypedSearched;
+    private final Runnable mTypedSearch = () -> {
+        if (getView() == null || mTypedQuery == null || mTypedQuery.length() < 2 || mTypedQuery.equals(mTypedSearched)) {
+            return;
+        }
+        mTypedSearched = mTypedQuery;
+        mSearchText = mTypedQuery;
+        loadSearchResult(mTypedQuery);
+    };
+
+    /**
+     * Each key typed: the saved videos that match jump to the front right away; once a word is complete (a space, or a pause of a
+     * second), YouTube is searched too (below them).
+     */
+    public void onSearchTyping(String query) {
+        if (getView() == null) {
+            return;
+        }
+        com.liskovsoft.smartyoutubetv2.common.utils.Utils.removeCallbacks(mTypedSearch);
+        com.liskovsoft.smartyoutubetv2.common.utils.Utils.removeCallbacks(mShowOfflineAll);
+        String q = query != null ? query.trim() : "";
+        if (q.equals(mTypedQuery) && !(query != null && query.endsWith(" "))) {
+            return;
+        }
+        mTypedQuery = q;
+        if (q.isEmpty()) {
+            mTypedSearched = null;
+            disposeActions();
+            getView().clearSearch();
+            mShowOfflineAll.run();
+            return;
+        }
+        java.util.List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> offline =
+                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.search(getContext(), q);
+        if (!q.equals(mTypedSearched)) {
+            disposeActions();
+            getView().clearSearch();
+            if (!offline.isEmpty()) {
+                VideoGroup offlineGroup = VideoGroup.from(offline);
+                offlineGroup.setTitle("Offline gespeichert");
+                getView().updateSearch(offlineGroup);
+            }
+        }
+        com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(mTypedSearch, query.endsWith(" ") ? 150 : 1_100);
+    }
+
     private final Runnable mShowOfflineAll = () -> {
         if (getView() == null) {
             return;

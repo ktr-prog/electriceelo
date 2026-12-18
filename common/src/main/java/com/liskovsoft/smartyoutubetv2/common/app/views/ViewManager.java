@@ -163,7 +163,11 @@ public class ViewManager {
      * Use carefully<br/>
      * On running activity, this method invokes standard activity lifecycle: pause, resume etc...
      */
+    /** the view started last (Electric Eel: a dialog over the start screen keeps its pieces playing, see BackdropClips) */
+    public static volatile Class<?> sLastStarted;
+
     public void startView(Class<?> viewClass, boolean forceStart) {
+        sLastStarted = viewClass;
         // Skip starting activity twice to get rid of pausing/resuming activity cycle
         if (Utils.isAppInForegroundFixed() && getTopView() == viewClass) {
             return;

@@ -24,6 +24,7 @@ public final class OmaOpaSetup {
     }
 
     public static void apply(Context context) {
+        LocalHistory.init(context);
         SharedPreferences p = context.getSharedPreferences("video_backups", Context.MODE_PRIVATE);
         if (!p.getBoolean("setup_v1", false)) {
             try {

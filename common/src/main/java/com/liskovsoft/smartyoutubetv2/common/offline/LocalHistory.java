@@ -17,10 +17,143 @@ import java.util.List;
 /**
  * Electric Eel (Oma & Opa): the History, kept on the TV only (no account needed): each video opened, the latest first, with its title,
  * channel and picture. The History page shows it (see BrowsePresenter).
+ * <p>
+ * It survives deleting the app: it's also written (with the plays) to files outside the app, in a few places, as Android lets an app
+ * that's installed anew read some of them and not others ({@link #FILES}); with the app's own data empty, it's read back from there.
  */
 public final class LocalHistory {
+    private static final String TAG = "LocalHistory";
     private static final int MAX = 500;
     private static final Object LOCK = new Object();
+    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile boolean sRestored;
+    private static volatile boolean sWriteQueued;
+
+    /** where the History is kept outside the app (the first that can be read back wins) */
+    private static java.io.File[] files() {
+        java.io.File movies = VideoBackups.sharedDir();
+        return new java.io.File[] {
+                movies != null ? new java.io.File(movies, ".verlauf.json") : null,
+                new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                        "ElectricEel/verlauf.json"),
+                new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS),
+                        "ElectricEel/verlauf.json"),
+        };
+    }
+
+    /** at the app's start: the History read back from outside, if the app was installed anew (before the plays order anything) */
+    public static void init(Context context) {
+        restoreOnce(context.getApplicationContext());
+    }
+
+    /** once: the app's own History empty (installed anew)? It's read back from the files outside */
+    private static void restoreOnce(Context context) {
+        if (sRestored) return;
+        sRestored = true;
+        try {
+            if (new JSONArray(prefs(context).getString("list", "[]")).length() > 0) return;
+        } catch (Exception ignored) {
+        }
+        JSONObject best = null;
+        String from = null;
+        StringBuilder tried = new StringBuilder();
+        for (java.io.File f : files()) {
+            if (f == null) continue;
+            try {
+                if (!f.isFile()) {
+                    tried.append(f.getPath()).append(": none; ");
+                    continue;
+                }
+                byte[] b = new byte[(int) f.length()];
+                try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                    int n = 0;
+                    while (n < b.length) {
+                        int r = in.read(b, n, b.length - n);
+                        if (r < 0) break;
+                        n += r;
+                    }
+                }
+                JSONObject o = new JSONObject(new String(b, "UTF-8"));
+                int len = o.optJSONArray("list") != null ? o.optJSONArray("list").length() : 0;
+                tried.append(f.getPath()).append(": ").append(len).append("; ");
+                if (best == null || len > best.optJSONArray("list").length()) {
+                    best = o;
+                    from = f.getPath();
+                }
+            } catch (Throwable e) {
+                tried.append(f.getPath()).append(": ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append("; ");
+            }
+        }
+        android.util.Log.i(TAG, "restore: " + tried);
+        if (best == null || best.optJSONArray("list") == null || best.optJSONArray("list").length() == 0) return;
+        JSONArray list = best.optJSONArray("list");
+        JSONObject plays = best.optJSONObject("plays");
+        synchronized (LOCK) {
+            prefs(context).edit().putString("list", list.toString()).apply();
+        }
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject e = list.optJSONObject(i);
+            if (e == null) continue;
+            String id = e.optString("id");
+            VideoBackups.restore(context, id, plays != null ? plays.optInt(id, 0) : 0, e.optString("t", null), e.optString("a", null));
+        }
+        android.util.Log.i(TAG, "restored " + list.length() + " from " + from);
+    }
+
+    /** the History (and the plays) written to the files outside the app, a moment later (a few changes at once) */
+    public static void persist(Context context) {
+        if (context == null || sWriteQueued) return;
+        sWriteQueued = true;
+        Context app = context.getApplicationContext();
+        IO.execute(() -> {
+            try {
+                Thread.sleep(1_500);
+            } catch (InterruptedException ignored) {
+            }
+            sWriteQueued = false;
+            try {
+                JSONArray list;
+                synchronized (LOCK) {
+                    list = new JSONArray(prefs(app).getString("list", "[]"));
+                }
+                JSONObject plays = new JSONObject();
+                for (int i = 0; i < list.length(); i++) {
+                    String id = list.optJSONObject(i) != null ? list.optJSONObject(i).optString("id") : null;
+                    if (TextUtils.isEmpty(id)) continue;
+                    int n = VideoBackups.plays(app, id);
+                    if (n > 0) plays.put(id, n);
+                }
+                JSONObject all = new JSONObject();
+                all.put("v", 1);
+                all.put("list", list);
+                all.put("plays", plays);
+                byte[] data = all.toString().getBytes("UTF-8");
+                StringBuilder done = new StringBuilder();
+                for (java.io.File f : files()) {
+                    if (f == null) continue;
+                    try {
+                        //noinspection ResultOfMethodCallIgnored
+                        f.getParentFile().mkdirs();
+                        java.io.File tmp = new java.io.File(f.getParentFile(), f.getName() + ".tmp");
+                        try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                            out.write(data);
+                        }
+                        if (!tmp.renameTo(f)) {
+                            //noinspection ResultOfMethodCallIgnored
+                            f.delete();
+                            if (!tmp.renameTo(f)) throw new java.io.IOException("rename");
+                        }
+                        done.append(f.getPath()).append(" ok; ");
+                    } catch (Throwable e) {
+                        done.append(f.getPath()).append(": ").append(e.getMessage()).append("; ");
+                    }
+                }
+                android.util.Log.i(TAG, "written " + list.length() + ": " + done);
+            } catch (Throwable e) {
+                android.util.Log.w(TAG, "write: " + e);
+            }
+        });
+    }
 
     private LocalHistory() {
     }
@@ -34,6 +167,8 @@ public final class LocalHistory {
         if (context == null || video == null || TextUtils.isEmpty(video.videoId) || video.isLive) {
             return;
         }
+        restoreOnce(context);
+        persist(context);
         synchronized (LOCK) {
             try {
                 JSONArray old = new JSONArray(prefs(context).getString("list", "[]"));
@@ -69,6 +204,7 @@ public final class LocalHistory {
         if (context == null || TextUtils.isEmpty(videoId) || (TextUtils.isEmpty(title) && TextUtils.isEmpty(author))) {
             return;
         }
+        persist(context);
         synchronized (LOCK) {
             try {
                 JSONArray list = new JSONArray(prefs(context).getString("list", "[]"));
@@ -88,6 +224,7 @@ public final class LocalHistory {
 
     public static List<Video> videos(Context context) {
         List<Video> result = new ArrayList<>();
+        restoreOnce(context);
         JSONArray list;
         synchronized (LOCK) {
             try {
@@ -123,6 +260,7 @@ public final class LocalHistory {
     }
 
     public static void remove(Context context, String videoId) {
+        persist(context);
         synchronized (LOCK) {
             try {
                 JSONArray list = new JSONArray(prefs(context).getString("list", "[]"));

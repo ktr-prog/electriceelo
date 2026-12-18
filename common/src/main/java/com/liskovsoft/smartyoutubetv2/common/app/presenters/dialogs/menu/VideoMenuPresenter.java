@@ -209,7 +209,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         mIsInSubscriptionsSection = inBrowse && presenter.isSubscriptionsSection();
         mIsInWatchLaterSection = inBrowse && presenter.isWatchLaterSection();
         mIsInMyVideosSection = inBrowse && presenter.isMyVideosSection();
-        mIsInOfflineSection = inBrowse && presenter.isOfflineSection();
+        mIsInOfflineSection = inBrowse && presenter.isHistorySection();     // Electric Eel: deleting is in the History's menu
         mMenu = getCardMenu(video, mIsInHistorySection, inBrowse && presenter.isPlaylistsSection());
         updateEnabledMenuItems();
 
@@ -1105,23 +1105,32 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     private boolean mIsInOfflineSection;
 
     /**
-     * Electric Eel (Oma & Opa): on the Offline page, at the top of the menu: the saved video is deleted from the TV (after a "really?")
+     * Electric Eel (Oma & Opa): in the History, at the top of the menu: the video is deleted from the TV, its saved copy and its line
+     * in the History (after a question: "Löschen" first, "Abbrechen" second)
      */
     private void appendDeleteOfflineButton() {
-        if (!mIsInOfflineSection || mVideo == null || mVideo.videoId == null
-                || !com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isSaved(getContext(), mVideo.videoId)) {
+        if (!mIsInOfflineSection || mVideo == null || mVideo.videoId == null) {
             return;
         }
 
         Video video = mVideo;
+        Context context = getContext();
         mDialogPresenter.appendSingleButton(
                 UiOptionItem.from("Löschen",
                         optionItem -> {
                             mDialogPresenter.closeDialog();
-                            AppDialogUtil.showConfirmationDialog(getContext(), "„" + video.getTitle() + "“ vom Fernseher löschen?", () -> {
-                                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.delete(getContext(), video.videoId);
-                                BrowsePresenter.instance(getContext()).refreshIfShown(BrowsePresenter.OFFLINE_SECTION_ID);
-                            });
+                            AppDialogPresenter confirm = AppDialogPresenter.instance(context);
+                            List<com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem> options = new java.util.ArrayList<>();
+                            options.add(UiOptionItem.from("Löschen", option -> {
+                                confirm.goBack();
+                                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.delete(context, video.videoId);
+                                com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.remove(context, video.videoId);
+                                BrowsePresenter.instance(context).refreshIfShown(MediaGroup.TYPE_HISTORY);
+                            }));
+                            options.add(UiOptionItem.from("Abbrechen", option -> confirm.goBack()));
+                            String title = "„" + video.getTitle() + "“ löschen?";
+                            confirm.appendStringsCategory(title, options);
+                            confirm.showDialog(title);
                         }
                 ));
     }

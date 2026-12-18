@@ -31,6 +31,26 @@ public final class MusicBed {
     private MusicBed() {
     }
 
+    // what wants the music now: "search" (the search is open), "pause" (a video paused), "browse" (the start screen without pieces);
+    // it plays while anything wants it ("wenn nichts anderes spielt"), a moment later when that ends (a change of screens doesn't stop it)
+    private static final java.util.Set<String> sReasons = new java.util.HashSet<>();
+    private static Context sApp;
+    private static final Runnable sApply = () -> {
+        if (!sReasons.isEmpty()) {
+            if (sApp != null) start(sApp);
+        } else {
+            stop();
+        }
+    };
+
+    public static void want(Context context, String reason, boolean on) {
+        if (context != null) sApp = context.getApplicationContext();
+        boolean changed = on ? sReasons.add(reason) : sReasons.remove(reason);
+        if (!changed) return;
+        sUi.removeCallbacks(sApply);
+        sUi.postDelayed(sApply, on ? 0 : 400);
+    }
+
     public static void start(Context context) {
         sWanted = true;
         Context app = context.getApplicationContext();
@@ -109,9 +129,11 @@ public final class MusicBed {
 
     /** the music as a file (MediaPlayer reads it from there; the asset in the app is packed) */
     private static File file(Context context) {
-        File f = new File(context.getFilesDir(), ASSET);
+        //noinspection ResultOfMethodCallIgnored
+        new File(context.getFilesDir(), ASSET).delete();             // the first, bigger copy
+        File f = new File(context.getFilesDir(), "v2_" + ASSET);
         if (f.isFile() && f.length() > 0) return f;
-        File tmp = new File(context.getFilesDir(), ASSET + ".tmp");
+        File tmp = new File(context.getFilesDir(), "v2_" + ASSET + ".tmp");
         try (InputStream in = context.getAssets().open(ASSET); FileOutputStream out = new FileOutputStream(tmp)) {
             byte[] b = new byte[256 * 1024];
             int n;

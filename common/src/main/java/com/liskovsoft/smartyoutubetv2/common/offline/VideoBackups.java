@@ -1295,6 +1295,17 @@ public final class VideoBackups {
         if (TextUtils.isEmpty(videoId)) return;
         init(context);
         prefs().edit().putInt("plays_" + videoId, prefs().getInt("plays_" + videoId, 0) + 1).apply();
+        LocalHistory.persist(context);
+    }
+
+    /** from the History's file after a reinstall: plays, title and channel, where not known */
+    static void restore(Context context, String videoId, int plays, @Nullable String title, @Nullable String author) {
+        init(context);
+        SharedPreferences.Editor ed = prefs().edit();
+        if (plays > prefs().getInt("plays_" + videoId, 0)) ed.putInt("plays_" + videoId, plays);
+        if (!TextUtils.isEmpty(title) && TextUtils.isEmpty(prefs().getString("title_" + videoId, null))) ed.putString("title_" + videoId, title);
+        if (!TextUtils.isEmpty(author) && TextUtils.isEmpty(prefs().getString("author_" + videoId, null))) ed.putString("author_" + videoId, author);
+        ed.apply();
     }
 
     public static int plays(Context context, String videoId) {
@@ -1345,9 +1356,10 @@ public final class VideoBackups {
     public static List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> search(Context context, @Nullable String query) {
         List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> list = new ArrayList<>();
         if (TextUtils.isEmpty(query)) return list;
-        String[] words = query.toLowerCase(java.util.Locale.ROOT).trim().split("\\s+");
+        String[] words = plain(query).trim().split("\\s+");
         for (com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v : offlineVideos(context)) {
-            String hay = ((v.title != null ? v.title : "") + " " + (v.author != null ? v.author : "")).toLowerCase(java.util.Locale.ROOT);
+            File f = find(context, v.videoId);
+            String hay = plain((v.title != null ? v.title : "") + " " + (v.author != null ? v.author : "") + " " + (f != null ? f.getName() : ""));
             boolean all = true;
             for (String w : words) {
                 if (!w.isEmpty() && !hay.contains(w)) { all = false; break; }
@@ -1357,10 +1369,21 @@ public final class VideoBackups {
         return list;
     }
 
-    /** for the clips of the start screen: the backups in random order */
-    public static List<File> shuffled(Context context) {
+    /** small letters, without accents (ä → a), for finding words */
+    private static String plain(String s) {
+        String n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return n.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** for the clips of the start screen: the backups played most first, down to the ones never played */
+    public static List<File> byPlays(Context context) {
         List<File> list = all(context);
-        Collections.shuffle(list);
+        Map<File, Integer> plays = new java.util.HashMap<>();
+        for (File f : list) plays.put(f, plays(context, idOf(f)));
+        Collections.sort(list, (a, b) -> {
+            int c = Integer.compare(plays.get(b), plays.get(a));
+            return c != 0 ? c : Long.compare(b.lastModified(), a.lastModified());
+        });
         return list;
     }
 }

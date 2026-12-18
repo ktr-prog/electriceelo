@@ -532,7 +532,11 @@ public class VideoStateController extends BasePlayerController {
             isShort = false;
         }
 
-        if (isShort || isVideoEnded || isLive) {
+        // Electric Eel (Oma & Opa): a video opened (not a reload; the same one again too) starts from its beginning, its old
+        // place forgotten before anything loads: no frame of where it was stopped shows first (the seek to 0 came after it)
+        boolean fromStart = !isReload && !item.isLive && item.pendingPosMs <= 0;
+
+        if (isShort || isVideoEnded || isLive || fromStart) {
             resetPosition(item);
         }
     }

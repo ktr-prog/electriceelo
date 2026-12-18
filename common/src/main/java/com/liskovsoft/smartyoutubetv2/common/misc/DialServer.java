@@ -237,6 +237,21 @@ public class DialServer {
         }
     }
 
+    /** the device's addresses on its networks, e.g. "wlan0 192.168.178.23" (to compare with the phone's) */
+    public static String addresses() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                String ip = ipv4(ni);
+                if (ip == null || !ni.isUp() || ni.isLoopback()) continue;
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(ni.getName()).append(' ').append(ip);
+            }
+        } catch (Exception ignored) {
+        }
+        return sb.length() > 0 ? sb.toString() : "keine";
+    }
+
     private static boolean hasIpv4(NetworkInterface ni) {
         return ipv4(ni) != null;
     }

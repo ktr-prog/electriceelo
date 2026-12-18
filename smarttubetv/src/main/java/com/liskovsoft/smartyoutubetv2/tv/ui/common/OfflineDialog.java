@@ -79,6 +79,8 @@ public final class OfflineDialog {
         } else {
             sb.append("Im WLAN nicht sichtbar (Dienst läuft nicht)\n");
         }
+        sb.append("Adresse im Netz: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.addresses())
+                .append(" (das Handy muss mit denselben ersten drei Zahlen anfangen)\n");
         if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem != null) {
             sb.append("WLAN-Problem: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem).append("\n");
         }

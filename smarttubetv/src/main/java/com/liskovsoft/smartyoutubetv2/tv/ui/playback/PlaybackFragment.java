@@ -290,9 +290,25 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     /**
      * Not called when using PIP or Dialogs on API >= 24
      */
+    // Electric Eel (Oma & Opa): a paused video (nothing else playing): the music of the search (see MusicBed)
+    private final Runnable mMusicTick = new Runnable() {
+        @Override
+        public void run() {
+            boolean paused = mPlayer != null && containsMedia() && !getPlayWhenReady();
+            com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", paused);
+            if (getView() != null) {
+                getView().postDelayed(this, 400);
+            }
+        }
+    };
+
     @Override
     public void onStart() {
         super.onStart();
+        if (getView() != null) {
+            getView().removeCallbacks(mMusicTick);
+            getView().postDelayed(mMusicTick, 400);
+        }
 
         // Fix controls pop-up on Activity start/resume.
         // Should be called on earlier stage.
@@ -309,6 +325,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     @Override
     public void onStop() {
         super.onStop();
+        if (getView() != null) {
+            getView().removeCallbacks(mMusicTick);
+        }
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);
 
         if (Util.SDK_INT > 23) {
             maybeReleasePlayer(Plays.REMADE_SCREEN_STOPPED);
@@ -337,6 +357,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
         // NOTE: don't move this into another place! Multiple components rely on it.
         mPlaybackPresenter.onViewPaused();
+
+        if (getActivity() != null && getActivity().isFinishing()) {
+            // the player is left: no more music for its pause
+            if (getView() != null) getView().removeCallbacks(mMusicTick);
+            com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);
+        }
 
         if (Util.SDK_INT <= 23) {
             maybeReleasePlayer(Plays.REMADE_SCREEN_PAUSED);

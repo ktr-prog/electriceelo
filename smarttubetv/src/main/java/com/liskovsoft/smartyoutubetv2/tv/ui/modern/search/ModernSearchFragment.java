@@ -457,6 +457,7 @@ public class ModernSearchFragment extends Fragment implements SearchView {
             public void afterTextChanged(Editable s) {
                 if (!TextUtils.equals(s, mQuery)) {
                     setQuery(s.toString());
+                    mPresenter.onSearchTyping(s.toString());     // Electric Eel: live while typing
                 }
             }
         });

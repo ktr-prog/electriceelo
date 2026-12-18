@@ -41,10 +41,19 @@ public class ModernBrowseActivity extends LeanbackActivity {
 
     @Override
     protected void onPause() {
-        if (mBackdrop != null) {
+        // a video's menu (a dialog over this screen): the pieces go on under it; stopped when the screen is left (onStop)
+        if (mBackdrop != null && !com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.keepUnderDialog()) {
             mBackdrop.stop();
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        if (mBackdrop != null) {
+            mBackdrop.stop();
+        }
+        super.onStop();
     }
 
     @Override

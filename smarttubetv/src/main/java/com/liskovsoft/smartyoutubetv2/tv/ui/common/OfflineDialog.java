@@ -25,9 +25,56 @@ public final class OfflineDialog {
         text.setPadding(pad, pad / 2, pad, 0);
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         text.setLineSpacing(0, 1.25f);
+
+        // the saved videos: one picked is deleted (after a "really?")
+        android.widget.LinearLayout box = new android.widget.LinearLayout(activity);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.addView(text);
+        TextView header = new TextView(activity);
+        header.setPadding(pad, pad, pad, pad / 3);
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        header.setAlpha(0.7f);
+        box.addView(header);
+        android.widget.ListView list = new android.widget.ListView(activity);
+        box.addView(list, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 260, activity.getResources().getDisplayMetrics())));
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(activity, android.R.layout.simple_list_item_1);
+        list.setAdapter(adapter);
+        Runnable fill = () -> {
+            ids.clear();
+            adapter.clear();
+            for (com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v : VideoBackups.offlineVideos(activity)) {
+                ids.add(v.videoId);
+                adapter.add(v.title + (v.author != null ? "  ·  " + v.author : ""));
+            }
+            adapter.notifyDataSetChanged();
+            header.setText(ids.isEmpty() ? "Noch keine Videos gespeichert." : "Gespeichert – zum Löschen auswählen:");
+        };
+        fill.run();
+        list.setOnItemClickListener((parent, view, position, idl) -> {
+            if (position >= ids.size()) return;
+            String id = ids.get(position);
+            String title = adapter.getItem(position);
+            new AlertDialog.Builder(activity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                    .setTitle("Löschen?")
+                    .setMessage("„" + title + "“ vom Fernseher löschen?")
+                    .setPositiveButton("Löschen", (d, w) -> {
+                        VideoBackups.delete(activity, id);
+                        fill.run();
+                        try {
+                            com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.instance(activity)
+                                    .refreshIfShown(com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.OFFLINE_SECTION_ID);
+                        } catch (Throwable ignored) {
+                        }
+                    })
+                    .setNegativeButton("Behalten", null)
+                    .show();
+        });
+
         AlertDialog dialog = new AlertDialog.Builder(activity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Offline gespeicherte Videos")
-                .setView(text)
+                .setView(box)
                 .setPositiveButton("Schließen", null)
                 .create();
         Handler ui = new Handler(Looper.getMainLooper());
@@ -57,7 +104,7 @@ public final class OfflineDialog {
                 sb.append(st.step).append("…\n");
             }
             if (st.paused) {
-                sb.append("Pausiert, solange ein Video aus dem Internet läuft.\n");
+                sb.append("Langsamer, solange ein Video aus dem Internet läuft.\n");
             }
         } else {
             sb.append("Gerade wird nichts gespeichert.\n");

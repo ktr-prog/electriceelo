@@ -38,6 +38,16 @@ public final class OmaOpaSetup {
             }
             p.edit().putBoolean("setup_v1", true).apply();
         }
+        if (!p.getBoolean("setup_v2", false)) {
+            try {
+                GeneralData gd = GeneralData.instance(context);
+                gd.setScreensaverTimeoutMs(GeneralData.SCREENSAVER_TIMEOUT_NEVER);   // no dimmed screen
+                gd.setScreensaverDisabled(true);                                       // nor the TV's own screensaver over the app
+            } catch (Throwable t) {
+                Log.w(TAG, "setup v2: " + t);
+            }
+            p.edit().putBoolean("setup_v2", true).apply();
+        }
     }
 
     /** once per start of the app: without a line, the Wi-Fi settings of the device open (then never again until the next start) */

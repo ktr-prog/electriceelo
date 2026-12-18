@@ -437,7 +437,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         // Electric Eel (Oma & Opa): without Shorts, Kids, Sports, Live, Gaming, News, Music; first Verbinden, then Home (Empfohlen),
         // then the saved videos
         for (int removed : new int[] {MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_KIDS_HOME, MediaGroup.TYPE_SPORTS, MediaGroup.TYPE_LIVE,
-                MediaGroup.TYPE_GAMING, MediaGroup.TYPE_NEWS, MediaGroup.TYPE_MUSIC}) {
+                MediaGroup.TYPE_GAMING, MediaGroup.TYPE_NEWS, MediaGroup.TYPE_MUSIC, MediaGroup.TYPE_SUBSCRIPTIONS, MediaGroup.TYPE_CHANNEL_UPLOADS,
+                MediaGroup.TYPE_WATCH_LATER, MediaGroup.TYPE_NOTIFICATIONS, MediaGroup.TYPE_USER_PLAYLISTS, MediaGroup.TYPE_MY_VIDEOS}) {
             Helpers.removeIf(mSections, section -> section.getId() == removed);
         }
         for (int id : new int[] {OFFLINE_SECTION_ID, MediaGroup.TYPE_HOME, com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID}) {
@@ -449,6 +450,13 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
     }
 
+    /** the section is loaded again, if it's the one shown (e.g. the offline page once titles were found) */
+    public void refreshIfShown(int sectionId) {
+        if (getView() != null && mCurrentSection != null && mCurrentSection.getId() == sectionId) {
+            refresh(false);
+        }
+    }
+
     /** the error-like page of the section is shown anew, if it's the one shown (see ConnectPage) */
     public void reshowError(int sectionId, com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData data) {
         if (getView() != null && mCurrentSection != null && mCurrentSection.getId() == sectionId) {
@@ -457,6 +465,44 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     public static final int OFFLINE_SECTION_ID = 9102;
+
+    // Electric Eel (Oma & Opa): Home without an account comes now and then empty, or not at all; it's loaded again by itself (at 3 s,
+    // 6 s, ... then every 20 s) until it has its videos, with a message that it's coming instead of "sign in"
+    private int mHomeRetries;
+    private final Runnable mHomeWatchdog = () -> {
+        if (getView() == null || mCurrentSection == null || mCurrentSection.getId() != MediaGroup.TYPE_HOME) {
+            return;
+        }
+        if (getView().isEmpty()) {
+            mHomeRetries++;
+            refresh(false);
+        } else {
+            mHomeRetries = 0;
+        }
+    };
+
+    private static final class HomeComing implements com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData {
+        private final Runnable mRetry;
+
+        HomeComing(Runnable retry) {
+            mRetry = retry;
+        }
+
+        @Override
+        public void onAction() {
+            mRetry.run();
+        }
+
+        @Override
+        public String getMessage() {
+            return "Die Empfehlungen kommen gleich …\nYouTube antwortet gerade nicht, es wird von selbst nochmal geladen.";
+        }
+
+        @Override
+        public String getActionText() {
+            return "Jetzt nochmal laden";
+        }
+    }
 
     /**
      * To the top of the sidebar, when it's shown
@@ -1670,6 +1716,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         
         getView().showProgressBar(true);
 
+        if (section.getId() == MediaGroup.TYPE_HOME) {
+            // not there after a while (a request that hangs): loaded again
+            Utils.removeCallbacks(mHomeWatchdog);
+            Utils.postDelayed(mHomeWatchdog, 15_000);
+        }
+
         VideoGroup firstGroup = VideoGroup.from(section);
         firstGroup.setAction(VideoGroup.ACTION_REPLACE);
         getView().updateSection(firstGroup);
@@ -2432,6 +2484,16 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
 
         getView().showProgressBar(false);
+
+        if (getView().isEmpty() && mCurrentSection != null && mCurrentSection.getId() == MediaGroup.TYPE_HOME) {
+            getView().showError(new HomeComing(() -> {
+                mHomeRetries = 0;
+                refresh(false);
+            }));
+            Utils.removeCallbacks(mHomeWatchdog);
+            Utils.postDelayed(mHomeWatchdog, Math.min(20_000, 3_000L * (mHomeRetries + 1)));
+            return;
+        }
 
         if (getView().isEmpty() || error != null) {
             ErrorFragmentData errorFragmentData;

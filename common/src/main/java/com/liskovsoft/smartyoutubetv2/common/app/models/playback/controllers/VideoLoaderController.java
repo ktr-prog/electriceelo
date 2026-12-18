@@ -937,7 +937,6 @@ public class VideoLoaderController extends BasePlayerController {
         File backup = Helpers.equals(video.videoId, mBrokenBackupId) ? null : VideoBackups.find(getContext(), video.videoId);
         if (backup != null) {
             openBackup(video, backup);
-            getPlayer().setTitle("⬇ Offline  ·  " + video.getTitle());
             return;
         }
         mBackupVideoId = null;

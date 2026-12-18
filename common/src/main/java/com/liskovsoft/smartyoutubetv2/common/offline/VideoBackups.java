@@ -126,13 +126,128 @@ public final class VideoBackups {
                     String n = f.getName();
                     int dot = n.lastIndexOf('.');
                     if (dot > 0 && f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
-                        m.put(n.substring(0, dot), f);
+                        m.put(idOf(f), f);
                     }
                 }
             }
             sSaved = m;
         }
         return sSaved;
+    }
+
+    private static final java.util.regex.Pattern NAMED = java.util.regex.Pattern.compile("^(.*) \\[([A-Za-z0-9_-]{11})\\]$");
+
+    /** the video of a saved file: "<id>.webm", or "<title> [<id>].webm" (the title in the name, so it's still known after a reinstall) */
+    public static String idOf(File f) {
+        String n = f.getName();
+        int dot = n.lastIndexOf('.');
+        String base = dot > 0 ? n.substring(0, dot) : n;
+        java.util.regex.Matcher m = NAMED.matcher(base);
+        return m.matches() ? m.group(2) : base;
+    }
+
+    /** the title in the file's name, or null */
+    @Nullable
+    private static String titleOf(File f) {
+        String n = f.getName();
+        int dot = n.lastIndexOf('.');
+        java.util.regex.Matcher m = NAMED.matcher(dot > 0 ? n.substring(0, dot) : n);
+        return m.matches() ? m.group(1).trim() : null;
+    }
+
+    private static String fileName(String videoId, String ext) {
+        String t = prefs().getString("title_" + videoId, null);
+        if (TextUtils.isEmpty(t)) {
+            return videoId + "." + ext;
+        }
+        String safe = t.replaceAll("[\\\\/:*?\"<>|\\[\\]\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
+        if (safe.length() > 80) safe = safe.substring(0, 80).trim();
+        return safe.isEmpty() ? videoId + "." + ext : safe + " [" + videoId + "]." + ext;
+    }
+
+    /** the saved video is deleted (from the download list): file, picture, title and plays */
+    public static void delete(Context context, String videoId) {
+        init(context);
+        File f = find(context, videoId);
+        if (f != null) {
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
+        synchronized (VideoBackups.class) {
+            saved(context).remove(videoId);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        thumbFile(context, videoId).delete();
+        prefs().edit().remove("plays_" + videoId).remove("tries_" + videoId).apply();
+    }
+
+    private static volatile boolean sFixingTitles;
+
+    /**
+     * The saved videos without a known title (saved by an earlier version, or the app installed anew): from the file's name, else from
+     * YouTube (oEmbed, when there's a line). Found ones go into the file's name too. Then the offline page shows them.
+     */
+    public static void fixTitles(Context context) {
+        init(context);
+        if (sFixingTitles) return;
+        sFixingTitles = true;
+        new Thread(() -> {
+            boolean changed = false;
+            try {
+                for (File f : all(context)) {
+                    String id = idOf(f);
+                    if (!TextUtils.isEmpty(prefs().getString("title_" + id, null))) {
+                        if (titleOf(f) == null) changed |= rename(f, id);
+                        continue;
+                    }
+                    String t = titleOf(f);
+                    String author = null;
+                    if (t == null) {
+                        try {
+                            String[] r = http("GET", "https://www.youtube.com/oembed?format=json&url="
+                                    + java.net.URLEncoder.encode("https://www.youtube.com/watch?v=" + id, "UTF-8"), new HashMap<>(), null);
+                            org.json.JSONObject o = new org.json.JSONObject(r[1]);
+                            t = o.optString("title", null);
+                            author = o.optString("author_name", null);
+                        } catch (Throwable e) {
+                            Log.w(TAG, "title of " + id + ": " + e);
+                        }
+                    }
+                    if (!TextUtils.isEmpty(t)) {
+                        SharedPreferences.Editor ed = prefs().edit().putString("title_" + id, t);
+                        if (!TextUtils.isEmpty(author)) ed.putString("author_" + id, author);
+                        ed.apply();
+                        changed = true;
+                        if (titleOf(f) == null) rename(f, id);
+                    }
+                    saveThumb(id);
+                }
+            } finally {
+                sFixingTitles = false;
+            }
+            if (changed) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    try {
+                        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.instance(context)
+                                .refreshIfShown(com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.OFFLINE_SECTION_ID);
+                    } catch (Throwable ignored) {
+                    }
+                });
+            }
+        }, "offline-titles").start();
+    }
+
+    /** the file gets the title in its name (where it's ours to rename) */
+    private static boolean rename(File f, String id) {
+        String n = f.getName();
+        File dst = new File(f.getParentFile(), fileName(id, n.substring(n.lastIndexOf('.') + 1)));
+        if (dst.getName().equals(n) || dst.exists() || !f.renameTo(dst)) {
+            return false;
+        }
+        synchronized (VideoBackups.class) {
+            if (sSaved != null) sSaved.put(id, dst);
+        }
+        return true;
     }
 
     /** read the folders again (e.g. once the permission to read the shared videos was given) */
@@ -452,7 +567,7 @@ public final class VideoBackups {
             if (!v.renameTo(local)) {
                 return FAILED;
             }
-            File out = toShared(local);
+            File out = toShared(local, fileName(videoId, "mp4"));
             synchronized (VideoBackups.class) {
                 saved(sContext).put(videoId, out);
             }
@@ -485,7 +600,7 @@ public final class VideoBackups {
         }
         //noinspection ResultOfMethodCallIgnored
         v.delete(); a.delete();
-        File out = toShared(local);
+        File out = toShared(local, fileName(videoId, ext));
         synchronized (VideoBackups.class) {
             saved(sContext).put(videoId, out);
         }
@@ -497,12 +612,15 @@ public final class VideoBackups {
     }
 
     /** the finished file into the shared folder (moved, else copied); where it can't go, it stays in the app's folder */
-    private static File toShared(File local) {
+    private static File toShared(File local, String name) {
         File shared = sharedDir();
         if (shared == null) {
             return local;
         }
-        File dst = new File(shared, local.getName());
+        File dst = new File(shared, name);
+        if (dst.exists()) {
+            dst = new File(shared, local.getName());
+        }
         if (local.renameTo(dst)) {
             return dst;
         }
@@ -1091,9 +1209,8 @@ public final class VideoBackups {
             File f = files.get(i++);
             Log.i(TAG, "space: removing " + f.getName());
             if (f.delete()) {
-                String n = f.getName();
                 synchronized (VideoBackups.class) {
-                    saved(sContext).remove(n.substring(0, n.lastIndexOf('.')));
+                    saved(sContext).remove(idOf(f));
                 }
             }
         }
@@ -1160,7 +1277,12 @@ public final class VideoBackups {
         init(context);
         com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v = new com.liskovsoft.smartyoutubetv2.common.app.models.data.Video();
         v.videoId = videoId;
-        v.title = prefs().getString("title_" + videoId, "Video " + videoId);
+        String t = prefs().getString("title_" + videoId, null);
+        if (TextUtils.isEmpty(t)) {
+            File f = find(context, videoId);
+            t = f != null ? titleOf(f) : null;
+        }
+        v.title = !TextUtils.isEmpty(t) ? t : "Video";
         String author = prefs().getString("author_" + videoId, null);
         v.secondTitle = author;
         v.author = author;
@@ -1174,9 +1296,9 @@ public final class VideoBackups {
     public static List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> offlineVideos(Context context) {
         List<String> ids = new ArrayList<>();
         for (File f : all(context)) {
-            String n = f.getName();
-            ids.add(n.substring(0, n.lastIndexOf('.')));
+            ids.add(idOf(f));
         }
+        fixTitles(context);
         Collections.sort(ids, (x, y) -> Integer.compare(plays(context, y), plays(context, x)));
         List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> list = new ArrayList<>();
         for (String id : ids) list.add(toVideo(context, id));

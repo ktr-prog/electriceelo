@@ -712,7 +712,7 @@ public class GeneralData implements ProfileChangeListener {
         mSettingsPassword = Helpers.parseStr(split, 33);
         mIsChildModeEnabled = Helpers.parseBoolean(split, 34, false);
         mIsHistoryEnabled = Helpers.parseBoolean(split, 35, true);
-        mScreensaverTimeoutMs = Helpers.parseInt(split, 36, 60 * 1_000);
+        mScreensaverTimeoutMs = Helpers.parseInt(split, 36, SCREENSAVER_TIMEOUT_NEVER); // Electric Eel: the screen isn't dimmed
         // ScreensaverMode was here
         mIsAltAppIconEnabled = Helpers.parseBoolean(split, 38, false);
         mVersionCode = Helpers.parseInt(split, 39, -1);

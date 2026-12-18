@@ -1,14 +1,14 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.common;
 
 import android.app.Activity;
-import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Surface;
-import android.view.TextureView;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -26,7 +26,7 @@ import java.util.Random;
  * under a dark veil so its rows stay easy to read. It stops as soon as the start screen is left (a video is opened): the player gets
  * the video decoder at once.
  */
-public final class BackdropClips implements TextureView.SurfaceTextureListener {
+public final class BackdropClips implements SurfaceHolder.Callback {
     private static final String TAG = "BackdropClips";
     private static final long CLIP_MS = 30_000;
     private static final long FADE_MS = 1_800;
@@ -35,7 +35,10 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
     private final Activity mActivity;
     private final Handler mUi = new Handler(Looper.getMainLooper());
     private final Random mRandom = new Random();
-    private TextureView mView;
+    // A SurfaceView, not a TextureView: its frames go straight to the screen, they don't wait for the app's drawing (which is busy
+    // while a page loads, and made the piece stutter). Faded with a black cover over it (a SurfaceView's alpha isn't reliable).
+    private SurfaceView mView;
+    private View mCover;
     private View mVeil;
     private Surface mSurface;
     private MediaPlayer mPlayer;
@@ -125,7 +128,11 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
         boolean gentle = sGentle;
         sGentle = false;
         if (p != null && gentle) {
-            // into the search: 1.2 s out, then gone
+            // into the search: 1.2 s out, then gone (only its sound: the picture goes with the screen)
+            try {
+                p.setSurface(null);
+            } catch (Exception ignored) {
+            }
             Handler h = new Handler(Looper.getMainLooper());
             long t0 = SystemClock.uptimeMillis();
             h.post(new Runnable() {
@@ -154,8 +161,8 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
             } catch (Exception ignored) {
             }
         }
-        if (mView != null) {
-            mView.setAlpha(0f);
+        if (mCover != null) {
+            mCover.setAlpha(1f);
         }
         if (mVeil != null) {
             mVeil.setVisibility(View.GONE);
@@ -171,15 +178,19 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
         if (content == null) {
             return;
         }
-        mView = new TextureView(mActivity);
-        mView.setAlpha(0f);
+        mView = new SurfaceView(mActivity);
         mView.setFocusable(false);
-        mView.setSurfaceTextureListener(this);
+        mView.getHolder().addCallback(this);
+        mCover = new View(mActivity);
+        mCover.setBackgroundColor(0xFF000000);
+        mCover.setAlpha(1f);
+        mCover.setFocusable(false);
         mVeil = new View(mActivity);
         mVeil.setBackgroundColor(VEIL);
         mVeil.setFocusable(false);
         content.addView(mView, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        content.addView(mVeil, 1, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(mCover, 1, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(mVeil, 2, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void next() {
@@ -220,8 +231,7 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
                         return;
                     }
                     m2.start();
-                    String n = f.getName();
-                    sCurrentId = n.substring(0, n.lastIndexOf('.'));
+                    sCurrentId = VideoBackups.idOf(f);
                     sCurrentPlayer = m2;
                     mClipStart = SystemClock.uptimeMillis();
                     mUi.post(mTick);
@@ -257,8 +267,8 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
                 p.setVolume(VOLUME * v, VOLUME * v);
             } catch (Exception ignored) {
             }
-            if (mView != null) {
-                mView.setAlpha(k);
+            if (mCover != null) {
+                mCover.setAlpha(1f - k);
             }
             if (t >= mClipMs) {
                 endClip(p);
@@ -277,8 +287,8 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
         sCurrentId = null;
         sCurrentPlayer = null;
         mUi.removeCallbacks(mTick);
-        if (mView != null) {
-            mView.setAlpha(0f);
+        if (mCover != null) {
+            mCover.setAlpha(1f);
         }
         new Thread(() -> {
             try {
@@ -290,28 +300,20 @@ public final class BackdropClips implements TextureView.SurfaceTextureListener {
     }
 
     @Override
-    public void onSurfaceTextureAvailable(@NonNull SurfaceTexture st, int w, int h) {
-        mSurface = new Surface(st);
+    public void surfaceCreated(@NonNull SurfaceHolder holder) {
+        mSurface = holder.getSurface();
         if (mRunning && mPlayer == null) {
             next();
         }
     }
 
     @Override
-    public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture st, int w, int h) {
+    public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int w, int h) {
     }
 
     @Override
-    public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture st) {
+    public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
         stop();
-        if (mSurface != null) {
-            mSurface.release();
-            mSurface = null;
-        }
-        return true;
-    }
-
-    @Override
-    public void onSurfaceTextureUpdated(@NonNull SurfaceTexture st) {
+        mSurface = null;                         // the holder's: not released here
     }
 }

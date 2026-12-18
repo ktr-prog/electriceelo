@@ -371,12 +371,32 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
             return;
         }
 
-        if ((mIsVoice || getSearchData().isInstantVoiceSearchEnabled()) && mSearchText == null) {
-            getView().startVoiceRecognition();
-        } else {
-            getView().startSearch(mSearchText);
+        // Electric Eel (Oma & Opa): no voice search
+        getView().startSearch(mSearchText);
+
+        // and before anything is searched: all saved videos, the ones played most first
+        if (mSearchText == null || mSearchText.isEmpty()) {
+            com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(mShowOfflineAll, 300);
         }
     }
+
+    private final Runnable mShowOfflineAll = () -> {
+        if (getView() == null) {
+            return;
+        }
+        String text = getView().getSearchText();
+        if (text != null && !text.isEmpty()) {
+            return;
+        }
+        java.util.List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> all =
+                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.offlineVideos(getContext());
+        if (!all.isEmpty()) {
+            getView().clearSearch();
+            VideoGroup offlineGroup = VideoGroup.from(all);
+            offlineGroup.setTitle("Offline gespeichert");
+            getView().updateSearch(offlineGroup);
+        }
+    };
 
     public void onSearchSettingsClicked() {
         if (getView() == null) {

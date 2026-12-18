@@ -38,6 +38,10 @@ public final class ModernStatePage {
             return createUpdate(context, parent, (UpdateFoundData) data);
         }
 
+        if (data instanceof com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage) {
+            return createConnect(context, (com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage) data);
+        }
+
         View page = LayoutInflater.from(context).inflate(R.layout.modern_state, parent, false);
         ImageView icon = page.findViewById(R.id.modern_state_icon);
         TextView title = page.findViewById(R.id.modern_state_title);
@@ -113,6 +117,75 @@ public final class ModernStatePage {
 
         UpdateChangelog.setupScroll(scroll, button);
 
+        return page;
+    }
+
+    /**
+     * Electric Eel (Oma & Opa): the first page, in the middle only "Mit dem Handy verbinden" and the code, big; connected: a tick and
+     * "Verbunden"
+     */
+    private static View createConnect(Context context, com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage data) {
+        float d = context.getResources().getDisplayMetrics().density;
+        android.widget.FrameLayout page = new android.widget.FrameLayout(context);
+        page.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        android.widget.LinearLayout box = new android.widget.LinearLayout(context);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        page.addView(box, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER));
+
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(data.connected() ? R.drawable.modern_ic_check_circle_big : R.drawable.icon_cast);
+        icon.setAlpha(0.9f);
+        box.addView(icon, new android.widget.LinearLayout.LayoutParams((int) (72 * d), (int) (72 * d)));
+
+        TextView title = new TextView(context);
+        title.setText(data.connected() ? "Verbunden" : "Mit dem Handy verbinden");
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
+        title.setGravity(android.view.Gravity.CENTER);
+        title.setShadowLayer(12 * d, 0, 0, 0xAA000000);
+        android.widget.LinearLayout.LayoutParams tp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        tp.topMargin = (int) (20 * d);
+        box.addView(title, tp);
+
+        if (!data.connected()) {
+            TextView code = new TextView(context);
+            code.setText(data.code());
+            code.setTextColor(0xFFFFFFFF);
+            code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 64);
+            code.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            code.setLetterSpacing(0.12f);
+            code.setGravity(android.view.Gravity.CENTER);
+            code.setShadowLayer(16 * d, 0, 0, 0xAA000000);
+            android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+            pill.setColor(0x33FFFFFF);
+            pill.setCornerRadius(24 * d);
+            code.setBackground(pill);
+            code.setPadding((int) (36 * d), (int) (12 * d), (int) (36 * d), (int) (12 * d));
+            android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            cp.topMargin = (int) (24 * d);
+            box.addView(code, cp);
+        } else if (data.device() != null) {
+            TextView device = new TextView(context);
+            device.setText(data.device());
+            device.setTextColor(0xB3FFFFFF);
+            device.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+            device.setGravity(android.view.Gravity.CENTER);
+            android.widget.LinearLayout.LayoutParams dp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            dp.topMargin = (int) (8 * d);
+            box.addView(device, dp);
+        }
+
+        // no button: the focus stays in the sidebar (see focus)
+        android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
+        actions.setId(R.id.modern_state_actions);
+        actions.setVisibility(View.GONE);
+        page.addView(actions);
         return page;
     }
 

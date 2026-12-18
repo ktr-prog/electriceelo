@@ -255,6 +255,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         mInfoCard.setCornerView(root.findViewById(R.id.player_overlay_wrapper));
         mInfoCard.setListener(item -> mPlaybackPresenter.onInfoCardClicked(item));
 
+        addOfflineBadge(root);
+
         return root;
     }
 
@@ -865,7 +867,51 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
      * below them, the quality info of the modern controls (see ModernPlaybackFragment.placeAdditionalInfo) and the info card (see
      * InfoCardView), stays where it is.
      */
+    private android.widget.TextView mOfflineBadge;
+
+    /** Electric Eel (Oma & Opa): top left, with the controls, a small "Offline" while the video plays from its saved copy */
+    private void addOfflineBadge(View root) {
+        if (!(root instanceof android.widget.FrameLayout)) {
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.TextView badge = new android.widget.TextView(root.getContext());
+        badge.setText("Offline");
+        badge.setTextColor(0xFFFFFFFF);
+        badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(root.getContext(), R.drawable.modern_ic_offline_download);
+        if (icon != null) {
+            icon.setBounds(0, 0, (int) (18 * d), (int) (18 * d));
+            badge.setCompoundDrawables(icon, null, null, null);
+            badge.setCompoundDrawablePadding((int) (6 * d));
+        }
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setColor(0x8C000000);
+        pill.setCornerRadius(16 * d);
+        badge.setBackground(pill);
+        badge.setPadding((int) (12 * d), (int) (5 * d), (int) (14 * d), (int) (5 * d));
+        badge.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START);
+        lp.leftMargin = (int) (48 * d);
+        lp.topMargin = (int) (27 * d);
+        badge.setVisibility(View.GONE);
+        ((android.widget.FrameLayout) root).addView(badge, lp);
+        mOfflineBadge = badge;
+    }
+
+    private void updateOfflineBadge() {
+        if (mOfflineBadge == null) {
+            return;
+        }
+        Video video = getVideo();
+        boolean offline = video != null && video.videoId != null
+                && video.videoId.equals(com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.playingOfflineId());
+        mOfflineBadge.setVisibility(offline && isControlsOverlayVisible() ? View.VISIBLE : View.GONE);
+    }
+
     private void updateCornerClocks() {
+        updateOfflineBadge();
         View root = getView();
         View corner = root != null ? root.findViewById(R.id.player_overlay_wrapper) : null;
 
@@ -1454,12 +1500,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     }
 
     private static String getVideoTitle(Video video) {
-        String title = video.getTitleFull() != null ? video.getTitleFull() : "...";
-        // Electric Eel offline: it plays from the saved copy, not from the line
-        if (video.videoId != null && video.videoId.equals(com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.playingOfflineId())) {
-            title = "⬇ Offline  ·  " + title;
-        }
-        return title;
+        return video.getTitleFull() != null ? video.getTitleFull() : "...";
     }
 
     @Override

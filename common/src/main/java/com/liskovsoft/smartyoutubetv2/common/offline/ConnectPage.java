@@ -53,6 +53,20 @@ public final class ConnectPage implements ErrorFragmentData {
         }
     }
 
+    /** for the page (see ModernStatePage): connected, the phone's name (or null), the code to connect with (or "…") */
+    public boolean connected() {
+        return isConnected();
+    }
+
+    @androidx.annotation.Nullable
+    public String device() {
+        return sDevice;
+    }
+
+    public String code() {
+        return sCode != null ? formatCode(sCode) : "…";
+    }
+
     private boolean isConnected() {
         return sConnected || RemoteControlData.instance(mContext).isConnectedBefore();
     }
@@ -81,7 +95,7 @@ public final class ConnectPage implements ErrorFragmentData {
 
     @Override
     public String getActionText() {
-        return isConnected() ? null : "Neuer Code";
+        return null;
     }
 
     private static String formatCode(String code) {

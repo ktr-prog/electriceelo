@@ -492,10 +492,89 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     };
     private final Runnable mHomeWatchdogRef = () -> mHomeWatchdog.run();
 
+    /**
+     * Electric Eel (Oma & Opa): Home made here, as YouTube gives none signed out (an empty answer, no error): for the videos watched
+     * last (the local History, then the saved ones played most), a row each of the videos YouTube shows beside it ("Ähnlich wie …").
+     */
+    private void showOwnRecommendations() {
+        List<Video> seeds = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Video v : com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(getContext())) {
+            if (seeds.size() >= 6) break;
+            if (v.videoId != null && seen.add(v.videoId)) seeds.add(v);
+        }
+        for (Video v : com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.offlineVideos(getContext())) {
+            if (seeds.size() >= 6) break;
+            if (v.videoId != null && seen.add(v.videoId)) seeds.add(v);
+        }
+
+        if (seeds.isEmpty()) {
+            getView().showError(new HomeComing("Hier erscheinen Vorschläge, sobald ein Video angeschaut wurde.\nEinfach oben suchen.",
+                    () -> refresh(false)));
+            return;
+        }
+
+        getView().showProgressBar(true);
+        java.util.Set<String> shown = new java.util.HashSet<>(seen);
+        java.util.concurrent.atomic.AtomicInteger rows = new java.util.concurrent.atomic.AtomicInteger();
+        com.liskovsoft.mediaserviceinterfaces.MediaItemService service =
+                com.liskovsoft.youtubeapi.service.YouTubeServiceManager.instance().getMediaItemService();
+        Disposable action = Observable.fromIterable(seeds)
+                .concatMap(seed -> service.getMetadataObserve(seed.videoId)
+                        .take(1)
+                        .map(metadata -> new android.util.Pair<>(seed, metadata))
+                        .onErrorResumeNext(Observable.empty()))
+                .subscribe(pair -> {
+                    if (getView() == null || mCurrentSection == null || mCurrentSection.getId() != MediaGroup.TYPE_HOME) return;
+                    List<MediaGroup> suggestions = pair.second.getSuggestions();
+                    if (suggestions == null) return;
+                    for (MediaGroup group : suggestions) {
+                        if (group == null || group.getMediaItems() == null || group.getMediaItems().isEmpty()) continue;
+                        VideoGroup row = VideoGroup.from(group, mCurrentSection, rows.get());
+                        List<Video> keep = new ArrayList<>();
+                        for (Video v : row.getVideos()) {
+                            if (v.videoId != null && !v.isLive && !v.isShorts && shown.add(v.videoId)) keep.add(v);
+                        }
+                        if (keep.size() < 3) continue;
+                        VideoGroup own = VideoGroup.from(keep, mCurrentSection, rows.getAndIncrement());
+                        String t = pair.first.getTitle();
+                        if (t != null && t.length() > 45) t = t.substring(0, 44).trim() + "…";
+                        own.setTitle(t != null ? "Ähnlich wie „" + t + "“" : "Für euch");
+                        getView().showProgressBar(false);
+                        getView().updateSection(own);
+                        break;      // one row per video watched
+                    }
+                }, error -> {
+                    Log.e(TAG, "own recommendations: %s", error.getMessage());
+                    onOwnRecommendationsDone(rows.get());
+                }, () -> onOwnRecommendationsDone(rows.get()));
+        mActions.add(action);
+    }
+
+    private void onOwnRecommendationsDone(int rows) {
+        if (getView() == null) return;
+        getView().showProgressBar(false);
+        if (rows == 0 && getView().isEmpty()) {
+            // no line, or YouTube didn't answer: tried again by itself
+            getView().showError(new HomeComing(() -> {
+                mHomeRetries = 0;
+                refresh(false);
+            }));
+            Utils.removeCallbacks(mHomeWatchdog);
+            Utils.postDelayed(mHomeWatchdog, Math.min(30_000, 5_000L * (mHomeRetries + 1)));
+        }
+    }
+
     private static final class HomeComing implements com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData {
         private final Runnable mRetry;
+        private final String mMessage;
 
         HomeComing(Runnable retry) {
+            this("Die Empfehlungen kommen gleich …\nYouTube antwortet gerade nicht, es wird von selbst nochmal geladen.", retry);
+        }
+
+        HomeComing(String message, Runnable retry) {
+            mMessage = message;
             mRetry = retry;
         }
 
@@ -506,7 +585,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         @Override
         public String getMessage() {
-            return "Die Empfehlungen kommen gleich …\nYouTube antwortet gerade nicht, es wird von selbst nochmal geladen.";
+            return mMessage;
         }
 
         @Override
@@ -2515,12 +2594,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         getView().showProgressBar(false);
 
         if (getView().isEmpty() && mCurrentSection != null && mCurrentSection.getId() == MediaGroup.TYPE_HOME) {
-            getView().showError(new HomeComing(() -> {
-                mHomeRetries = 0;
-                refresh(false);
-            }));
-            Utils.removeCallbacks(mHomeWatchdog);
-            Utils.postDelayed(mHomeWatchdog, Math.min(20_000, 3_000L * (mHomeRetries + 1)));
+            // YouTube gives no Home without an account and without a history of its own: our own, from what was watched here
+            showOwnRecommendations();
             return;
         }
 

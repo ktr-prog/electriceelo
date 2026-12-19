@@ -5,7 +5,6 @@ import android.content.Context;
 import com.liskovsoft.mediaserviceinterfaces.ContentService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions;
-import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
@@ -235,28 +234,24 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                         mediaGroups -> {
                             Log.d(TAG, "Receiving results for '%s'", searchText);
                             for (MediaGroup mediaGroup : mediaGroups) {
-                                anyResult[0] = true;
                                 VideoGroup group = VideoGroup.from(mediaGroup);
+                                if (withoutPlaylists(group)) continue;
+                                anyResult[0] = true;
                                 startPlayFirstVideo(group);
                                 getView().updateSearch(group);
                                 mBrowseProcessor.process(group);
                             }
                         },
                         error -> {
+                            // Electric Eel (Oma & Opa): no message (it came often while the search then worked after all)
                             Log.e(TAG, "loadSearchData error: %s", error.getMessage());
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
-                            // said, not swallowed (the search on the TV found nothing without a word why)
-                            MessageHelpers.showLongMessage(getContext(), (anyResult[0] ? "Nur Offline-Ergebnisse: " : "Suche ging nicht: ")
-                                    + error.getMessage());
                         },
                         () -> {
                             if (getView() != null) {
                                 getView().showProgressBar(false);
-                            }
-                            if (!anyResult[0]) {
-                                MessageHelpers.showMessage(getContext(), "Keine Ergebnisse für „" + searchText + "“");
                             }
                         }
                 );
@@ -264,6 +259,25 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
 
     private void continueGroup(VideoGroup group) {
         continueGroup(group, true);
+    }
+
+    /**
+     * Electric Eel (Oma & Opa): playlists left out of the results, mixes kept (their list begins with "RD", or a mix by its look).
+     * @return true when nothing is left of the row
+     */
+    private static boolean withoutPlaylists(VideoGroup group) {
+        if (group == null || group.getVideos() == null) return true;
+        java.util.Iterator<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> it = group.getVideos().iterator();
+        while (it.hasNext()) {
+            com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v = it.next();
+            boolean playlist = v.itemType == com.liskovsoft.mediaserviceinterfaces.data.MediaItem.TYPE_PLAYLIST
+                    || (v.videoId == null && v.playlistId != null);
+            boolean mix = (v.playlistId != null && v.playlistId.startsWith("RD")) || v.isMix();
+            if (playlist && !mix) {
+                it.remove();
+            }
+        }
+        return group.getVideos().isEmpty();
     }
 
     private void continueGroup(VideoGroup group, boolean showLoading) {
@@ -289,6 +303,7 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                 .subscribe(
                         continueMediaGroup -> {
                             VideoGroup newGroup = VideoGroup.from(group, continueMediaGroup);
+                            if (withoutPlaylists(newGroup)) return;
                             getView().updateSearch(newGroup);
                             mBrowseProcessor.process(newGroup);
                         },

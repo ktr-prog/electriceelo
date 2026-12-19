@@ -112,7 +112,11 @@ public class ModernSearchFragment extends Fragment implements SearchView {
             }
         });
         mResults = new ModernRowsView(requireContext(), mPresenter, new SinglePresenterSelector(cardPresenter));
-        ((FrameLayout) root.findViewById(R.id.modern_search_results)).addView(mResults);
+        FrameLayout resultsArea = root.findViewById(R.id.modern_search_results);
+        resultsArea.addView(mResults);
+        // the results only in their own area: scrolled, they don't go up under the suggestions
+        resultsArea.setClipChildren(true);
+        resultsArea.setClipToPadding(true);
         updateResultsFocusability();
 
         mMic = root.findViewById(R.id.modern_search_mic);
@@ -380,6 +384,24 @@ public class ModernSearchFragment extends Fragment implements SearchView {
     /**
      * As many as fit: down to the bottom of the screen, or to the results when there are some below
      */
+    private boolean mBackToField;
+
+    /** Back while the results have the focus: to the search box (true: taken) */
+    public boolean backToField(android.view.KeyEvent event) {
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            mBackToField = mResults != null && mResults.hasFocus() && mField != null;
+            if (mBackToField && event.getRepeatCount() == 0) {
+                mField.requestFocus();
+            }
+            return mBackToField;
+        }
+        if (event.getAction() == android.view.KeyEvent.ACTION_UP && mBackToField) {
+            mBackToField = false;
+            return true;
+        }
+        return false;
+    }
+
     private void showSuggestions() {
         mSuggestions.removeAllViews();
 

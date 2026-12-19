@@ -64,6 +64,16 @@ public final class OmaOpaSetup {
             }
             p.edit().putBoolean("setup_v3", true).apply();
         }
+        if (!p.getBoolean("setup_v4", false)) {
+            try {
+                // no cards over the video (info cards, end screen)
+                com.liskovsoft.smartyoutubetv2.common.prefs.InfoCardData.instance(context).setShowEnabled(false);
+                com.liskovsoft.smartyoutubetv2.common.prefs.EndScreenData.instance(context).setShowEnabled(false);
+            } catch (Throwable t) {
+                Log.w(TAG, "setup v4: " + t);
+            }
+            p.edit().putBoolean("setup_v4", true).apply();
+        }
         if (!sRemoteStarted) {
             sRemoteStarted = true;
             try {

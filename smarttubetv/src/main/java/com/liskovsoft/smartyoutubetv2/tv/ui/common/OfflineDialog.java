@@ -58,14 +58,20 @@ public final class OfflineDialog {
                 sb.append(st.step).append("…\n");
             }
             if (st.paused) {
-                sb.append("Langsamer, solange ein Video aus dem Internet läuft.\n");
+                sb.append("Langsamer, solange ein Video läuft.\n");
             }
         } else {
             sb.append("Gerade wird nichts gespeichert.\n");
         }
         sb.append("\n");
         if (st.waiting > 0) {
-            sb.append(st.waiting == 1 ? "1 weiteres Video wartet." : st.waiting + " weitere Videos warten.").append("\n");
+            sb.append(st.waiting == 1 ? "1 weiteres Video wartet:" : st.waiting + " weitere Videos warten:").append("\n");
+            for (String t : st.waitingTitles) {
+                sb.append("  • ").append(t).append("\n");
+            }
+            if (st.waiting > st.waitingTitles.size()) {
+                sb.append("  …\n");
+            }
         }
         if (st.lastError != null) {
             sb.append("Letztes Problem: ").append(st.lastError).append("\n");

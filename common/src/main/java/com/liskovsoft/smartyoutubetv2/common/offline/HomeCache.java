@@ -91,6 +91,11 @@ public final class HomeCache {
         }
     }
 
+    /** how old the kept rows are (a long time when there are none) */
+    public static long ageMs(Context context) {
+        return System.currentTimeMillis() - prefs(context).getLong("ts", 0);
+    }
+
     /** the rows as kept (for the data kept outside the app, see LocalHistory), null if none */
     @androidx.annotation.Nullable
     public static String raw(Context context) {

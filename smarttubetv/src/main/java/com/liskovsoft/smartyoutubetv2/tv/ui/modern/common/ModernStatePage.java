@@ -248,7 +248,8 @@ public final class ModernStatePage {
 
     private static void alignWithRail(@androidx.annotation.Nullable com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail rail,
                                       View box) {
-        if (rail == null || box.getHeight() == 0) return;
+        // only with the sidebar closed: open, its entries move (the page then went up at a slant, not only to the right as the others)
+        if (rail == null || box.getHeight() == 0 || rail.isExpanded()) return;
         int target = rail.getEntriesCenterOnScreen();
         if (target < 0) return;
         int[] loc = new int[2];

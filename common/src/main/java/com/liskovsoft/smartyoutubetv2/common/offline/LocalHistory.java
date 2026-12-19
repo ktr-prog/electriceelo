@@ -377,6 +377,25 @@ public final class LocalHistory {
         return result;
     }
 
+    /** the title kept in the History for a video, or null */
+    @androidx.annotation.Nullable
+    public static String title(Context context, String videoId) {
+        synchronized (LOCK) {
+            try {
+                JSONArray list = new JSONArray(prefs(context).getString("list", "[]"));
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.optJSONObject(i);
+                    if (o != null && videoId.equals(o.optString("id"))) {
+                        String t = o.optString("t", null);
+                        return TextUtils.isEmpty(t) ? null : t;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
     /** the videos in the History */
     public static java.util.Set<String> ids(Context context) {
         java.util.Set<String> result = new java.util.HashSet<>();

@@ -27,7 +27,7 @@ public class EndScreenData extends DataSaverBase {
     }
 
     public boolean isShowEnabled() {
-        return getBoolean(SHOW_INDEX, true);
+        return getBoolean(SHOW_INDEX, false);     // Electric Eel (Oma & Opa): off unless chosen
     }
 
     public void setShowEnabled(boolean enable) {

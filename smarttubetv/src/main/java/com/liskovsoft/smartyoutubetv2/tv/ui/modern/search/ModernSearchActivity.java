@@ -29,6 +29,15 @@ public class ModernSearchActivity extends LeanbackActivity {
         }
     }
 
+    // Electric Eel (Oma & Opa): Back in the results goes up to the search box first (then Back leaves the search)
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && mFragment != null && mFragment.backToField(event)) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     @Override
     protected void initTheme() {
         setTheme(R.style.Theme_Modern);

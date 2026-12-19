@@ -450,6 +450,7 @@ public final class VideoBackups {
         public boolean paused;              // a video streams: the download waits
         public int savedCount;
         public long savedBytes;
+        public final List<String> waitingTitles = new ArrayList<>();   // the next ones (up to 5)
     }
 
     private static volatile String sCurId;
@@ -468,16 +469,28 @@ public final class VideoBackups {
         st.paused = sStreaming;
         st.lastError = sLastError;
         if (id != null) {
-            st.title = prefs().getString("title_" + id, id);
+            st.title = titleFor(context, id);
             st.step = sStep;
             st.done = sDone;
             st.total = sTotal;
+        }
+        for (String w : q) {
+            if (w.equals(id)) continue;
+            if (st.waitingTitles.size() >= 5) break;
+            st.waitingTitles.add(titleFor(context, w));
         }
         for (File f : all(context)) {
             st.savedCount++;
             st.savedBytes += f.length();
         }
         return st;
+    }
+
+    /** a video's title as known anywhere here (its own, the History's), else "Video" */
+    private static String titleFor(Context context, String id) {
+        String t = prefs().getString("title_" + id, null);
+        if (TextUtils.isEmpty(t)) t = LocalHistory.title(context, id);
+        return !TextUtils.isEmpty(t) ? t : "Video";
     }
 
     // ------------------------------------------------------------------------------------------------------------- the list

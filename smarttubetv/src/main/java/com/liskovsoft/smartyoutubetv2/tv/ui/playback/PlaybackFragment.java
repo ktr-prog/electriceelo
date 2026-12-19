@@ -329,7 +329,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             getView().removeCallbacks(mMusicTick);
         }
         com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);
-        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sBackFromPlayer = true;  // the browse screen next: Verbinden
+        // the last frame covered while hidden: the next opening doesn't flash it (uncovered at its first frame again)
+        if (mBackgroundManager != null) {
+            showBackgroundColor(R.color.player_background);
+        }
 
         if (Util.SDK_INT > 23) {
             maybeReleasePlayer(Plays.REMADE_SCREEN_STOPPED);
@@ -359,8 +362,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         // NOTE: don't move this into another place! Multiple components rely on it.
         mPlaybackPresenter.onViewPaused();
 
+        // (before the browse screen comes back: it then shows Verbinden)
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sBackFromPlayer = true;
         if (getActivity() != null && getActivity().isFinishing()) {
-            com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sBackFromPlayer = true;
+            // the last frame covered: the next video opened doesn't show it first
+            showBackgroundColor(R.color.player_background);
             // the player is left: no more music for its pause
             if (getView() != null) getView().removeCallbacks(mMusicTick);
             com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);
@@ -2350,6 +2356,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         mExoPlayerController.resetPlayerState();
         // Hide last frame of the previous video
         showBackgroundColor(R.color.player_background);
+        // Electric Eel (Oma & Opa): until the first frame, the video's own picture (kept on the TV), not black
+        Video next = getVideo();
+        String cover = next != null ? com.liskovsoft.smartyoutubetv2.common.offline.CoverStore.uri(next.videoId) : null;
+        if (cover != null) {
+            showBackground(cover);
+        }
         setChatReceiver(null);
         setSeekBarSegments(null);
         setSeekPreviewTitle(null);

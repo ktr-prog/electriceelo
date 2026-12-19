@@ -178,6 +178,12 @@ public class ModernVideoCard extends LinearLayout implements ScreensaverManager.
         mBoxFocusedTextColor = ColorUtils.calculateLuminance(mBoxFocusedColor) < 0.5
                 ? ContextCompat.getColor(getContext(), R.color.card_default_text)
                 : ContextCompat.getColor(getContext(), R.color.card_selected_text_grey);
+        // Electric Eel (Oma & Opa): see-through cards (a glass over the pieces behind), as the rest: white text on them; selected
+        // nearly white with dark text
+        mBoxColor = 0x2EFFFFFF;
+        mBoxFocusedColor = 0xE6FFFFFF;
+        mBoxTextColor = 0xFFFFFFFF;
+        mBoxFocusedTextColor = ContextCompat.getColor(getContext(), R.color.card_selected_text_grey);
         mTextPadding = getResources().getDimensionPixelSize(R.dimen.modern_tile_text_padding_hybrid);
         mTitleBottom = getResources().getDimensionPixelSize(R.dimen.modern_tile_title_bottom);
 
@@ -573,7 +579,8 @@ public class ModernVideoCard extends LinearLayout implements ScreensaverManager.
      */
     private void applyTextState(boolean focused, boolean bound) {
         boolean box = hasTextBox();
-        boolean lightBox = box && ColorUtils.calculateLuminance(focused ? mBoxFocusedColor : mBoxColor) >= 0.5;
+        // (the see-through box is dark over the dark pieces: only the selected one is light)
+        boolean lightBox = box && focused;
         int textColor = box ? (focused ? mBoxFocusedTextColor : mBoxTextColor) : mSecondaryColor;
         mTitle.setTextColor(box ? textColor : focused ? mPrimaryColor : mSecondaryColor);
         mLine1.setTextColor(textColor);

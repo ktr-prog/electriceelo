@@ -244,6 +244,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         super.onViewResumed();
 
         // Electric Eel (Oma & Opa): back from a video, always the Verbinden page (not a page left empty meanwhile)
+        // (set when the player is left, before this screen comes back; not by its onStop, which comes after: a dialog's closing later
+        // jumped to Verbinden, e.g. after deleting in the History)
         if ((sBackFromPlayer || com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted
                 == com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView.class) && getView() != null) {
             sBackFromPlayer = false;
@@ -1779,32 +1781,25 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         firstGroup.setAction(VideoGroup.ACTION_REPLACE);
         getView().updateSection(firstGroup);
 
-        // Electric Eel (Oma & Opa): Home as it was last time (see HomeCache): without a line at once; with one only when YouTube's rows
-        // are slow (2.5 s), so a quick load shows its own rows (with their next pages) and nothing is swapped under the eyes. Once
-        // shown, the kept rows stay; the new ones are kept for the next time.
+        // Electric Eel (Oma & Opa): Home as it was last time (see HomeCache), at once and without loading. YouTube is asked again only
+        // when what's kept is older than 10 minutes (and there's a line), in the background: its rows are kept for the next time and
+        // not swapped in under the eyes (that lagged).
         boolean[] showingCache = {false};
         List<VideoGroup> freshRows = new ArrayList<>();
         Runnable[] showCacheNow = {null};
         if (section.getId() == MediaGroup.TYPE_HOME && groups != null) {
-            int token = ++mHomeLoadToken;
+            ++mHomeLoadToken;
             List<VideoGroup> cached = com.liskovsoft.smartyoutubetv2.common.offline.HomeCache.load(getContext(), section);
             if (!cached.isEmpty()) {
-                Runnable showCache = () -> {
-                    if (token != mHomeLoadToken || getView() == null || !freshRows.isEmpty() || showingCache[0]
-                            || mCurrentSection == null || mCurrentSection.getId() != MediaGroup.TYPE_HOME) {
-                        return;
-                    }
-                    showingCache[0] = true;
-                    for (VideoGroup row : cached) {
-                        getView().updateSection(row);
-                    }
-                    getView().showProgressBar(false);
-                };
-                showCacheNow[0] = showCache;
-                if (!com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isOnline(getContext())) {
-                    showCache.run();
-                } else {
-                    Utils.postDelayed(showCache, 2_500);
+                showingCache[0] = true;
+                for (VideoGroup row : cached) {
+                    getView().updateSection(row);
+                }
+                getView().showProgressBar(false);
+                if (com.liskovsoft.smartyoutubetv2.common.offline.HomeCache.ageMs(getContext()) < 10 * 60_000L
+                        || !com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isOnline(getContext())) {
+                    mHomeInFlight = false;
+                    return;     // fresh enough (or no line): nothing loaded at all
                 }
             }
         }

@@ -136,6 +136,8 @@ public final class ModernStatePage {
                 ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER);
         boxParams.bottomMargin = context.getResources().getDimensionPixelSize(R.dimen.modern_first_shelf_y);
         page.addView(box, boxParams);
+        // lined up with the sidebar's entries exactly (their middle on the screen), whatever the margins above
+        page.getViewTreeObserver().addOnGlobalLayoutListener(() -> alignWithRail(page, box));
 
         if (data.connected()) {
             ImageView icon = new ImageView(context);
@@ -158,11 +160,14 @@ public final class ModernStatePage {
             title.setText("Verbunden");
         } else {
             android.text.SpannableString text = new android.text.SpannableString("Über # mit dem Handy verbinden");
+            // the symbol in the middle of the text's height (Android 10 and later; before: on its line)
             android.graphics.drawable.Drawable cast = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.icon_cast);
             if (cast != null) {
                 int size = (int) (textSp * 1.1f * context.getResources().getDisplayMetrics().scaledDensity);
                 cast.setBounds(0, 0, size, size);
-                text.setSpan(new android.text.style.ImageSpan(cast, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 5, 6,
+                int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
+                        : android.text.style.DynamicDrawableSpan.ALIGN_BASELINE;
+                text.setSpan(new android.text.style.ImageSpan(cast, align), 5, 6,
                         android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             title.setText(text);
@@ -178,12 +183,12 @@ public final class ModernStatePage {
         box.addView(title, tp);
         if (!data.connected()) {
             // "Mit dem Handy verbinden" / "oder Code" / the code / "und die Party kann beginnen"
-            box.addView(line(context, d, "oder Code", textSp, 0xFFFFFFFF), lineParams(d, 14));
+            box.addView(line(context, d, "oder den Code", textSp, 0xFFFFFFFF), lineParams(d, 14));
         }
         box.addView(actions, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         if (!data.connected()) {
-            box.addView(line(context, d, "eingeben und die Party kann beginnen!", textSp, 0xFFFFFFFF), lineParams(d, 14));
+            box.addView(line(context, d, "eingeben", textSp, 0xFFFFFFFF), lineParams(d, 14));
         }
 
         if (!data.connected()) {
@@ -223,6 +228,36 @@ public final class ModernStatePage {
             actions.addView(title, 0, tp);
         }
         return page;
+    }
+
+    private static void alignWithRail(View page, View box) {
+        View root = page.getRootView();
+        com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail rail = findRail(root);
+        if (rail == null || box.getHeight() == 0) return;
+        int target = rail.getEntriesCenterOnScreen();
+        if (target < 0) return;
+        int[] loc = new int[2];
+        box.getLocationOnScreen(loc);
+        int center = loc[1] + box.getHeight() / 2;      // with its translation
+        int diff = target - center;
+        if (Math.abs(diff) > 2) {
+            box.setTranslationY(box.getTranslationY() + diff);
+        }
+    }
+
+    @androidx.annotation.Nullable
+    private static com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail findRail(View v) {
+        if (v instanceof com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail) {
+            return (com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail) v;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail r = findRail(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
     }
 
     private static TextView line(Context context, float d, String text, int sp, int color) {

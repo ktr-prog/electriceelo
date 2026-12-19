@@ -180,6 +180,20 @@ public class ModernNavRail extends FrameLayout {
         applyExpand();
     }
 
+    /** the middle of the entries on the screen (y), for pages lined up with them (see ModernStatePage); -1 when not laid out */
+    public int getEntriesCenterOnScreen() {
+        int n = mList.getChildCount();
+        if (n == 0 || mList.getHeight() == 0) return -1;
+        View first = mList.getChildAt(0);
+        View last = mList.getChildAt(n - 1);
+        int[] loc = new int[2];
+        first.getLocationOnScreen(loc);
+        int top = loc[1];
+        last.getLocationOnScreen(loc);
+        int bottom = loc[1] + last.getHeight();
+        return (top + bottom) / 2;
+    }
+
     public void setListener(Listener listener) {
         mListener = listener;
     }

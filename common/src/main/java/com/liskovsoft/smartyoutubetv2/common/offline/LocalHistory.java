@@ -28,6 +28,9 @@ public final class LocalHistory {
     private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static volatile boolean sRestored;
     private static volatile boolean sWriteQueued;
+    /** for the download dialog: how the reading and the writing outside went */
+    public static volatile String sReadNote = "noch nicht";
+    public static volatile String sWriteNote = "noch nicht";
 
     /** the name of the History's file beside the saved videos (no saved video, see VideoBackups) */
     public static final String OUTSIDE_NAME = "ElectricEel-Verlauf.mp4";
@@ -47,6 +50,7 @@ public final class LocalHistory {
         if (sRestored) return;
         if (!OutsideStore.canRead(context)) {
             android.util.Log.i(TAG, "outside: not yet (no permission to read pictures)");
+            sReadNote = "wartet auf die Erlaubnis für Fotos";
             return;
         }
         java.util.Map<String, JSONObject> byId = new java.util.HashMap<>();
@@ -74,9 +78,18 @@ public final class LocalHistory {
                 tried.append(e);
             }
         }
-        if (home != null) {
-            HomeCache.restoreRaw(context, home);    // the start page as it was, where there's none here
+        if (home != null && HomeCache.restoreRaw(context, home)) {
+            // the start page as it was (a new install, offline too): shown now if it's open
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.instance(context)
+                            .refreshIfShown(com.liskovsoft.mediaserviceinterfaces.data.MediaGroup.TYPE_HOME);
+                } catch (Throwable ignored) {
+                }
+            });
         }
+        sReadNote = (o != null ? "gelesen (" + byId.size() + " im Verlauf" + (home != null ? ", Start" : "") + ")" : "keine")
+                + (failed ? ", nicht lesbar" : "");
         android.util.Log.i(TAG, "outside: " + tried);
         if (failed) {
             return;         // tried again at the next start; nothing written outside meanwhile
@@ -181,6 +194,7 @@ public final class LocalHistory {
                 if (home != null) all.put("home", home);
                 StringBuilder done = new StringBuilder();
                 OutsideStore.write(all, done);
+                sWriteNote = done + " (" + list.length() + " im Verlauf" + (home != null ? ", Start" : "") + ")";
                 android.util.Log.i(TAG, "written " + list.length() + ": " + done);
             } catch (Throwable e) {
                 android.util.Log.w(TAG, "write: " + e);

@@ -94,6 +94,8 @@ public final class OfflineDialog {
                 sb.append("Selbsttest-Problem: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfTestNote).append("\n");
             }
         }
+        sb.append("Sicherung (Verlauf, Start): gelesen: ").append(com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.sReadNote)
+                .append("; geschrieben: ").append(com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.sWriteNote).append("\n");
         sb.append("Adresse im Netz: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.addresses())
                 .append(" (das Handy muss mit denselben ersten drei Zahlen anfangen)\n");
         if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem != null) {

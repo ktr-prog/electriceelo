@@ -670,6 +670,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
 
     private android.widget.TextView mNowPlaying;
     private String mNowPlayingId;
+    private boolean mNowPlayingNoRoom;
     private final Runnable mNowPlayingTick = new Runnable() {
         @Override
         public void run() {
@@ -690,7 +691,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
                     mNowPlaying.setText("▶  " + (title != null ? title : ""));
                     mNowPlaying.setSelected(true);
                     mNowPlaying.setVisibility(View.VISIBLE);
-                    mNowPlaying.animate().alpha(1f).setDuration(900).start();
+                    if (!mNowPlayingNoRoom) mNowPlaying.animate().alpha(1f).setDuration(900).start();
                 }
             } else if (mNowPlayingId != null) {
                 // the piece ended: its title fades out
@@ -712,8 +713,15 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         float dp = getResources().getDisplayMetrics().density;
         int groupRight = (int) (group.getRight() + group.getTranslationX());
         int width = mTopBar.getWidth() - groupRight - getResources().getDimensionPixelSize(R.dimen.modern_logo_margin_end) - (int) (32 * dp);
-        // in the corner: a small place (up to 220 dp), never into the search box
-        width = Math.max((int) (80 * dp), Math.min((int) (220 * dp), width));
+        // in the corner: a small place (up to 220 dp), never into the search box: without room (the sidebar open) it's hidden
+        boolean noRoom = width < (int) (100 * dp);
+        if (noRoom != mNowPlayingNoRoom) {
+            mNowPlayingNoRoom = noRoom;
+            mNowPlaying.animate().cancel();
+            mNowPlaying.animate().alpha(noRoom || mNowPlayingId == null ? 0f : 1f).setDuration(200).start();
+        }
+        if (noRoom) return;
+        width = Math.min((int) (220 * dp), width);
         ViewGroup.LayoutParams lp = mNowPlaying.getLayoutParams();
         if (lp != null && lp.width != width) {
             lp.width = width;
@@ -819,6 +827,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         mContent.setTranslationX(shift);
         // The clock and the logo stay at the end of the screen, only the search group follows the content
         mTopBar.findViewById(R.id.modern_top_bar_search_group).setTranslationX(shift);
+        fitNowPlaying();        // the title gives way to the search box moving toward it
         // Spinner and page states are centered in the page body: they follow the content too
         mProgress.setTranslationX(shift);
     }

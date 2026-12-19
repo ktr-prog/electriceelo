@@ -75,10 +75,12 @@ public final class HomeCache {
     }
 
     /** after a new install: the rows kept outside, where there are none here */
-    public static void restoreRaw(Context context, String rows) {
+    public static boolean restoreRaw(Context context, String rows) {
         if (prefs(context).getString("rows", null) == null && rows != null) {
-            prefs(context).edit().putString("rows", rows).apply();
+            prefs(context).edit().putString("rows", rows).commit();
+            return true;
         }
+        return false;
     }
 
     public static List<VideoGroup> load(Context context, BrowseSection section) {

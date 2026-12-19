@@ -103,6 +103,9 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.apply(mActivity);
         com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.checkLine(mActivity);
         checkReadPermission();
+        if (mRunning && mQuiet) {
+            stop();         // back without having been hidden (only paused): on with a new piece, its sound
+        }
         if (mRunning) {
             return;
         }
@@ -149,11 +152,15 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     }
 
     /** silent and still (no next piece, no fade): the screen goes, its picture stays as it was till then (see stop) */
+    private boolean mQuiet;
+
     public void quiet() {
+        mQuiet = true;
         MusicBed.want(mActivity, "browse", false);
         mUi.removeCallbacksAndMessages(null);
         MediaPlayer p = mPlayer;
-        if (p != null) {
+        // (into the search: its sound fades out under the search music, see stop)
+        if (p != null && !sGentle) {
             try {
                 p.setVolume(0f, 0f);
             } catch (Exception ignored) {
@@ -162,6 +169,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     }
 
     public void stop() {
+        mQuiet = false;
         MusicBed.want(mActivity, "browse", false);
         mRunning = false;
         sCurrentId = null;

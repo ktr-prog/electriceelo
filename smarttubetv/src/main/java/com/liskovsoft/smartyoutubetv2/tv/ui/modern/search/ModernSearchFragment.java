@@ -123,7 +123,8 @@ public class ModernSearchFragment extends Fragment implements SearchView {
         mVoiceMic = new ModernVoiceMic(root.findViewById(R.id.modern_search_mic));
         mMic.setOnClickListener(v -> startVoiceRecognition());
         // Electric Eel (Oma & Opa): no mic and no hints to speak (the remote's keyboard search only)
-        mMic.setVisibility(View.GONE);
+        // (its place kept: the box on the pixels of the main screen's, see modern_search)
+        mMic.setVisibility(View.INVISIBLE);
         // As the classic search bar's settings orb: the filters and the sort order. Same look as the mic, activated (the
         // accent) while any is set.
         mFilters = root.findViewById(R.id.modern_search_filters);

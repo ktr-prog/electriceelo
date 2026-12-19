@@ -74,6 +74,18 @@ public final class OmaOpaSetup {
             }
             p.edit().putBoolean("setup_v4", true).apply();
         }
+        if (!p.getBoolean("setup_v5", false)) {
+            try {
+                // no picture in picture: the screens are one task (the player would leave it for a window of its own)
+                com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData pd = com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.instance(context);
+                if (pd.getBackgroundMode() == com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.BACKGROUND_MODE_PIP) {
+                    pd.setBackgroundMode(com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.BACKGROUND_MODE_DEFAULT);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "setup v5: " + t);
+            }
+            p.edit().putBoolean("setup_v5", true).apply();
+        }
         if (!sRemoteStarted) {
             sRemoteStarted = true;
             try {

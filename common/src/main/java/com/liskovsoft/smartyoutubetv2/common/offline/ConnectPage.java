@@ -23,7 +23,10 @@ public final class ConnectPage implements ErrorFragmentData {
 
     public ConnectPage(Context context) {
         mContext = context.getApplicationContext();
-        loadCode();
+        // the code there stays (a new one only by the refresh button, see onAction): not a new one each time the page is shown
+        if (sCode == null) {
+            loadCode();
+        }
     }
 
     /** a phone connected or left (see RemoteController) */

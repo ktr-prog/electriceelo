@@ -211,6 +211,8 @@ public class ViewManager {
                 try {
                     Log.d(TAG, "Launching parent activity: " + parentActivity.getSimpleName());
                     Intent intent = new Intent(activity, parentActivity);
+                    // Electric Eel: the screens share one task (see the manifest): the one there brought back, not a new one
+                    intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                     skipStaleSnapshot(intent, parentActivity);
 
                     safeStartActivity(activity, intent);
@@ -256,6 +258,10 @@ public class ViewManager {
 
         // Fix: Calling startActivity() from outside of an Activity  context requires the FLAG_ACTIVITY_NEW_TASK flag
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // Electric Eel (Oma & Opa): the screens are one task (singleTop, see the manifest), not a task each (singleInstance): a
+        // change of screen is the app's own fade, not Android 14's slide from task to task (seen as a flicker). The screen there
+        // already is brought to the front (as a task of its own was), not made anew.
+        intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         skipStaleSnapshot(intent, activityClass);
 
         safeStartActivity(mContext, intent);

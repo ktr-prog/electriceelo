@@ -12,10 +12,14 @@
         android:clipChildren="false">
 
         <!-- Not clipping: the mic throbs past its edges while it listens (see ModernVoiceMic) -->
+        <!-- Electric Eel (Oma & Opa): the box on the very pixels of the main screen's (in the middle, after the place of the
+             download button: the mic's place kept, invisible). The filters after it: the row is moved by as much as they take
+             (their size and the gap), so the box is where it is on the main screen. -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="@dimen/modern_search_box_height"
-            android:layout_marginStart="@dimen/modern_content_left"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginStart="@dimen/modern_search_center_shift"
             android:layout_marginTop="@dimen/modern_topbar_top"
             android:clipChildren="false"
             android:orientation="horizontal">
@@ -35,7 +39,7 @@
             <!-- The query: typed with the system keyboard (OK opens it), any language -->
             <EditText
                 android:id="@+id/modern_search_field"
-                android:layout_width="@dimen/modern_search_field_width"
+                android:layout_width="@dimen/modern_search_box_width"
                 android:layout_height="@dimen/modern_search_box_height"
                 android:layout_marginStart="@dimen/modern_search_box_gap"
                 android:background="@drawable/modern_search_pill"

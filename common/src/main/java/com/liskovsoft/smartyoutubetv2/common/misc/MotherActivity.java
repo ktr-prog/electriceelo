@@ -485,6 +485,11 @@ public class MotherActivity extends FragmentActivity {
      * @return false when it couldn't be started (recreated then)
      */
     private boolean restartInPlace() {
+        // Electric Eel: the screens share one task: clearing it (below) would close them all. Recreated instead.
+        if (true) {
+            return false;
+        }
+
         Log.d(TAG, "Color scheme, skin or locale changed. Restarting %s...", getClass().getSimpleName());
 
         // What it shows (e.g. the focused card) is kept for the new instance, as when the activity of another skin replaces it

@@ -205,7 +205,7 @@ public class ModernVideoCard extends LinearLayout implements ScreensaverManager.
             // The text of the classic cards: the title in their size, not bold, the other lines in their font (TextAppearance.Leanback)
             mTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.modern_tile_title_size_hybrid));
             mTitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-            Typeface condensed = Typeface.create("sans-serif-condensed", Typeface.NORMAL);
+            Typeface condensed = Typeface.create("sans-serif", Typeface.NORMAL);
             mLine1.setTypeface(condensed);
             mLine2.setTypeface(condensed);
             mLabel.setTypeface(condensed);

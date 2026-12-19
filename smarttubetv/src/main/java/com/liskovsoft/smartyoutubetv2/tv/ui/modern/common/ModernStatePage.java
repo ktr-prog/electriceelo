@@ -168,29 +168,7 @@ public final class ModernStatePage {
         }
 
         final int textSp = 24;
-        if (data.connected()) {
-            box.addView(headline(context, d), lineParams(d, 0));
-            ImageView icon = new ImageView(context);
-            icon.setImageResource(R.drawable.modern_ic_check_circle_big);
-            android.widget.LinearLayout.LayoutParams ip = new android.widget.LinearLayout.LayoutParams((int) (56 * d), (int) (56 * d));
-            ip.topMargin = (int) (34 * d);
-            box.addView(icon, ip);
-            TextView title = line(context, d, "Verbunden", 30, 0xFFFFFFFF);
-            title.setFocusable(true);
-            title.setBackground(focusPill(d));
-            title.setPadding((int) (24 * d), (int) (6 * d), (int) (24 * d), (int) (6 * d));
-            android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
-            actions.setId(R.id.modern_state_actions);
-            actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-            actions.addView(title);
-            box.addView(actions, lineParams(d, 12));
-            if (data.device() != null) {
-                box.addView(line(context, d, data.device(), 18, 0xB3FFFFFF), lineParams(d, 6));
-            }
-            return page;
-        }
-
-        // "Dein YouTube. Deine Regeln." / thin line / "Über (cast) mit dem Handy verbinden" / "oder den Code" / (code) / "eingeben."
+        // "Dein YouTube. Deine Regeln." / thin line / then, the same in both: lines of text in one size and a row under them
         box.addView(headline(context, d), lineParams(d, 0));
         View rule = new View(context);
         rule.setBackgroundColor(0x55FFFFFF);
@@ -198,41 +176,109 @@ public final class ModernStatePage {
         rp.topMargin = (int) (22 * d);
         rp.bottomMargin = (int) (22 * d);
         box.addView(rule, rp);
-
-        TextView how = line(context, d, null, textSp, 0xE6FFFFFF);
-        android.text.SpannableString text = new android.text.SpannableString("Über # mit dem Handy verbinden");
-        android.graphics.drawable.Drawable cast = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.icon_cast);
-        if (cast != null) {
-            int size = (int) (textSp * 1.15f * context.getResources().getDisplayMetrics().scaledDensity);
-            cast.setBounds(0, 0, size, size);
-            // the symbol in the middle of the text's height (Android 10 and later; before: on its line)
-            int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
-                    : android.text.style.DynamicDrawableSpan.ALIGN_BASELINE;
-            text.setSpan(new android.text.style.ImageSpan(cast, align), 5, 6, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        how.setText(text);
-        box.addView(how, lineParams(d, 0));
-        box.addView(line(context, d, "oder den Code", textSp, 0xE6FFFFFF), lineParams(d, 4));
-
-        // what takes the focus when you go right from the sidebar (as on the other pages): the code; OK: a new one
+        // what takes the focus from the sidebar (see focus): the refresh button; nothing on the connected page
         android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
         actions.setId(R.id.modern_state_actions);
-        actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        TextView code = new TextView(context);
-        code.setText(data.code());
-        code.setTextColor(0xFFFFFFFF);
-        code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
+        actions.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        actions.setGravity(android.view.Gravity.CENTER);
+
+        if (data.connected()) {
+            // "(tick) Mit dem Handy verbunden" / the phone's name / "Videos einfach vom Handy aus schicken."
+            box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "# Mit dem Handy verbunden",
+                    R.drawable.modern_ic_check_circle_big, textSp), lineParams(d, 0));
+            if (data.device() != null) {
+                TextView device = line(context, d, data.device(), 32, 0xFFFFFFFF);
+                device.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+                box.addView(device, lineParams(d, 10));
+            }
+            box.addView(line(context, d, "Videos einfach vom Handy aus schicken.", textSp, 0xE6FFFFFF),
+                    lineParams(d, data.device() != null ? 10 : 4));
+            box.addView(actions, lineParams(d, 0));
+            return page;
+        }
+
+        // "Über (cast) mit dem Handy verbinden" / "oder den Code" / (code) (refresh) / "eingeben."
+        box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "Über # mit dem Handy verbinden",
+                R.drawable.icon_cast, textSp), lineParams(d, 0));
+        box.addView(line(context, d, "oder den Code", textSp, 0xE6FFFFFF), lineParams(d, 4));
+
+        android.widget.LinearLayout codeRow = new android.widget.LinearLayout(context);
+        codeRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        codeRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        // the code: text, not a button (as big as the headline, a touch apart)
+        TextView code = line(context, d, data.code(), 36, 0xFFFFFFFF);
         code.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        code.setLetterSpacing(0.1f);
-        code.setGravity(android.view.Gravity.CENTER);
-        code.setBackground(focusPill(d));
-        code.setPadding((int) (24 * d), (int) (6 * d), (int) (24 * d), (int) (6 * d));
-        code.setFocusable(true);
-        code.setOnClickListener(v -> data.onAction());
-        actions.addView(code);
-        box.addView(actions, lineParams(d, 12));
+        code.setLetterSpacing(0.08f);
+        codeRow.addView(code);
+        // beside it, small: a new code (only on a press: the code stays as long as it's there)
+        ImageView refresh = new ImageView(context);
+        refresh.setImageResource(R.drawable.modern_ic_refresh);
+        refresh.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int pad = (int) (8 * d);
+        refresh.setPadding(pad, pad, pad, pad);
+        refresh.setBackground(focusCircle(d));
+        refresh.setFocusable(true);
+        refresh.setContentDescription("Neuer Code");
+        refresh.setOnClickListener(v -> {
+            v.animate().cancel();
+            v.setRotation(0f);
+            v.animate().rotation(360f).setDuration(500).start();
+            data.onAction();
+        });
+        // left: back to the sidebar (not up to the buttons of the top bar, the nearest by the screen's geometry)
+        refresh.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+                if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                    com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail r = findRail(v.getRootView());
+                    if (r != null) r.focusSelected();
+                }
+                return true;
+            }
+            // up and down: nowhere (the page has nothing else)
+            return keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+        });
+        android.widget.LinearLayout.LayoutParams fp = new android.widget.LinearLayout.LayoutParams((int) (40 * d), (int) (40 * d));
+        fp.setMarginStart((int) (16 * d));
+        actions.addView(refresh, fp);
+        codeRow.addView(actions);
+        android.widget.LinearLayout.LayoutParams cp = lineParams(d, 12);
+        // the code in the middle (the button beside it sticks out on the right by as much as it's wide)
+        cp.setMarginStart((int) (56 * d));
+        box.addView(codeRow, cp);
         box.addView(line(context, d, "eingeben.", textSp, 0xE6FFFFFF), lineParams(d, 12));
         return page;
+    }
+
+    /** the line's text with the icon in place of "#", in the middle of the text's height */
+    private static TextView withIcon(Context context, TextView t, String text, int iconRes, int textSp) {
+        android.text.SpannableString s = new android.text.SpannableString(text);
+        android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(context, iconRes);
+        int at = text.indexOf('#');
+        if (icon != null && at >= 0) {
+            icon = icon.mutate();
+            int size = (int) (textSp * 1.15f * context.getResources().getDisplayMetrics().scaledDensity);
+            icon.setBounds(0, 0, size, size);
+            int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
+                    : android.text.style.DynamicDrawableSpan.ALIGN_BASELINE;
+            s.setSpan(new android.text.style.ImageSpan(icon, align), at, at + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        t.setText(s);
+        return t;
+    }
+
+    /** a small round button: faint, white with the icon dark while it has the focus */
+    private static android.graphics.drawable.Drawable focusCircle(float d) {
+        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
+        normal.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        normal.setColor(0x26FFFFFF);
+        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
+        focused.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        focused.setColor(0x4DFFFFFF);
+        focused.setStroke((int) (2 * d), 0xE6FFFFFF);
+        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+        s.addState(new int[] {android.R.attr.state_focused}, focused);
+        s.addState(new int[] {}, normal);
+        return s;
     }
 
     /** "Dein YouTube. Deine Regeln." */
@@ -268,7 +314,7 @@ public final class ModernStatePage {
         if (text != null) t.setText(text);
         t.setTextColor(color);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
+        t.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
         t.setGravity(android.view.Gravity.CENTER);
         t.setShadowLayer(12 * d, 0, 0, 0xAA000000);
         return t;
@@ -301,7 +347,7 @@ public final class ModernStatePage {
      */
     public static boolean focus(View page) {
         ViewGroup actions = page.findViewById(R.id.modern_state_actions);
-        return actions.getChildCount() > 0 && actions.getChildAt(0).requestFocus();
+        return actions != null && actions.getChildCount() > 0 && actions.getChildAt(0).requestFocus();
     }
 
     private static boolean isEmpty(@Nullable Throwable error) {

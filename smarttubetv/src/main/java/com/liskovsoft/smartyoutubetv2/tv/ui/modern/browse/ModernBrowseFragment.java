@@ -1067,6 +1067,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             mVoice.stop();
         }
 
+        // Electric Eel (Oma & Opa): the page left fades out (as the new one's cards fade in), not gone at once
+        fadeOutContent();
         removeErrorView();
         mContent.removeAllViews();
         mSection = createSection(section);
@@ -1170,6 +1172,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         }
 
         boolean hadFocus = mContent.hasFocus();
+        // the same page again with something new (e.g. the Verbinden page's code come): in place, not faded in anew (it blinked)
+        boolean replacing = mErrorView != null && mErrorView.getAlpha() > 0.99f;
         removeErrorView();
 
         // Page with a list (channels): the state of the shown item takes the place of the videos only
@@ -1184,12 +1188,32 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         }
 
         mErrorView = ModernStatePage.create(getContext(), mContent, data, () -> mPresenter.refresh());
-        mErrorView.setAlpha(0);
+        mErrorView.setAlpha(replacing ? 1f : 0f);
         mContent.addView(mErrorView);
-        mErrorView.animate().alpha(1).setDuration(ModernTheme.ANIM_FADE_MS).setInterpolator(ModernTheme.fadeInterpolator());
+        if (!replacing) {
+            mErrorView.animate().alpha(1).setDuration(ModernTheme.ANIM_FADE_MS).setInterpolator(ModernTheme.fadeInterpolator());
+        }
 
         if (hadFocus) {
             ModernStatePage.focus(mErrorView);
+        }
+    }
+
+    /** the pages shown now go on the content's overlay (drawn where they are, no focus, no layout) and fade out there */
+    private void fadeOutContent() {
+        if (mContent == null || !mContent.isAttachedToWindow() || mContent.getChildCount() == 0) {
+            return;
+        }
+        android.view.ViewGroupOverlay overlay = mContent.getOverlay();
+        for (int i = mContent.getChildCount() - 1; i >= 0; i--) {
+            View child = mContent.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getAlpha() == 0f) {
+                continue;
+            }
+            child.animate().cancel();
+            overlay.add(child);        // (taken from the content)
+            child.animate().alpha(0f).setDuration(200).setInterpolator(ModernTheme.fadeInterpolator())
+                    .withEndAction(() -> overlay.remove(child)).start();
         }
     }
 

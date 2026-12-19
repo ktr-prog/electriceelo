@@ -32,21 +32,6 @@ public final class LocalHistory {
     /** the name of the History's file beside the saved videos (no saved video, see VideoBackups) */
     public static final String OUTSIDE_NAME = "ElectricEel-Verlauf.mp4";
 
-    /** where the History is kept outside the app (all that can be read are merged) */
-    private static java.io.File[] files() {
-        java.io.File movies = VideoBackups.sharedDir();
-        return new java.io.File[] {
-                // the one that can be read back after the app was installed anew: a "video" (by its name, so Android lists it as one)
-                // beside the saved videos, read with the permission for videos; the others can't be read then, only written
-                movies != null ? new java.io.File(movies, OUTSIDE_NAME) : null,
-                movies != null ? new java.io.File(movies, ".verlauf.mp4") : null,
-                new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                        "ElectricEel/verlauf.json"),
-                new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS),
-                        "ElectricEel/verlauf.json"),
-        };
-    }
-
     /** at the app's start (and after the permission to read videos): the History outside merged in, the titles back */
     public static void init(Context context) {
         mergeOutside(context.getApplicationContext());
@@ -60,50 +45,37 @@ public final class LocalHistory {
      */
     private static void mergeOutside(Context context) {
         if (sRestored) return;
-        String perm = android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : android.Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (context.checkSelfPermission(perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            android.util.Log.i(TAG, "outside: not yet (no permission to read videos)");
+        if (!OutsideStore.canRead(context)) {
+            android.util.Log.i(TAG, "outside: not yet (no permission to read pictures)");
             return;
         }
         java.util.Map<String, JSONObject> byId = new java.util.HashMap<>();
         JSONObject plays = new JSONObject();
         JSONObject titles = new JSONObject();
-        boolean failed = false;
         StringBuilder tried = new StringBuilder();
-        for (java.io.File f : files()) {
-            if (f == null) continue;
+        OutsideStore.sFailed = false;
+        JSONObject o = OutsideStore.read(tried);
+        boolean failed = OutsideStore.sFailed && o == null;
+        String home = null;
+        if (o != null) {
             try {
-                if (!f.exists()) {
-                    tried.append(f.getName()).append(": none; ");
-                    continue;
-                }
-                byte[] b = new byte[(int) f.length()];
-                try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
-                    int n = 0;
-                    while (n < b.length) {
-                        int r = in.read(b, n, b.length - n);
-                        if (r < 0) break;
-                        n += r;
-                    }
-                }
-                JSONObject o = new JSONObject(new String(b, "UTF-8"));
                 JSONArray list = o.optJSONArray("list");
-                tried.append(f.getName()).append(": ").append(list != null ? list.length() : 0).append("; ");
                 if (list != null) {
                     for (int i = 0; i < list.length(); i++) {
                         JSONObject e = list.optJSONObject(i);
                         if (e == null || TextUtils.isEmpty(e.optString("id"))) continue;
-                        JSONObject had = byId.get(e.optString("id"));
-                        if (had == null || e.optLong("ts") > had.optLong("ts")) byId.put(e.optString("id"), e);
+                        byId.put(e.optString("id"), e);
                     }
                 }
                 mergeInto(plays, o.optJSONObject("plays"), true);
                 mergeInto(titles, o.optJSONObject("titles"), false);
-            } catch (Throwable e) {
-                // e.g. EACCES: Download and Documents after a new install; the video-named file is the one that counts
-                tried.append(f.getName()).append(": ").append(e.getClass().getSimpleName()).append("; ");
-                if (OUTSIDE_NAME.equals(f.getName())) failed = true;
+                home = o.optString("home", null);
+            } catch (Exception e) {
+                tried.append(e);
             }
+        }
+        if (home != null) {
+            HomeCache.restoreRaw(context, home);    // the start page as it was, where there's none here
         }
         android.util.Log.i(TAG, "outside: " + tried);
         if (failed) {
@@ -205,27 +177,10 @@ public final class LocalHistory {
                 all.put("list", list);
                 all.put("plays", plays);
                 all.put("titles", titles);
-                byte[] data = all.toString().getBytes("UTF-8");
+                String home = HomeCache.raw(app);
+                if (home != null) all.put("home", home);
                 StringBuilder done = new StringBuilder();
-                for (java.io.File f : files()) {
-                    if (f == null) continue;
-                    try {
-                        //noinspection ResultOfMethodCallIgnored
-                        f.getParentFile().mkdirs();
-                        java.io.File tmp = new java.io.File(f.getParentFile(), f.getName() + ".tmp");
-                        try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
-                            out.write(data);
-                        }
-                        if (!tmp.renameTo(f)) {
-                            //noinspection ResultOfMethodCallIgnored
-                            f.delete();
-                            if (!tmp.renameTo(f)) throw new java.io.IOException("rename");
-                        }
-                        done.append(f.getPath()).append(" ok; ");
-                    } catch (Throwable e) {
-                        done.append(f.getPath()).append(": ").append(e.getMessage()).append("; ");
-                    }
-                }
+                OutsideStore.write(all, done);
                 android.util.Log.i(TAG, "written " + list.length() + ": " + done);
             } catch (Throwable e) {
                 android.util.Log.w(TAG, "write: " + e);

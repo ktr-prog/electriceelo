@@ -131,8 +131,11 @@ public final class ModernStatePage {
         android.widget.LinearLayout box = new android.widget.LinearLayout(context);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        page.addView(box, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.CENTER));
+        // centered on the screen's height, as the sidebar's entries (the page itself starts below the top bar)
+        android.widget.FrameLayout.LayoutParams boxParams = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER);
+        boxParams.bottomMargin = context.getResources().getDimensionPixelSize(R.dimen.modern_first_shelf_y);
+        page.addView(box, boxParams);
 
         if (data.connected()) {
             ImageView icon = new ImageView(context);

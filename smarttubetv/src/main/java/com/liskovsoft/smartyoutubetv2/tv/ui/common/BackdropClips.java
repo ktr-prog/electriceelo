@@ -78,7 +78,10 @@ public final class BackdropClips implements SurfaceHolder.Callback {
      */
     private void checkReadPermission() {
         String perm = android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : android.Manifest.permission.READ_EXTERNAL_STORAGE;
-        boolean granted = mActivity.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        // the pictures too: the History, the plays and Home are kept outside the app in one (see OutsideStore)
+        String perm2 = com.liskovsoft.smartyoutubetv2.common.offline.OutsideStore.permission();
+        boolean granted = mActivity.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                && mActivity.checkSelfPermission(perm2) == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (granted && !sHadReadPermission) {
             sHadReadPermission = true;
             VideoBackups.rescan();
@@ -87,9 +90,9 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             VideoBackups.fixTitles(mActivity);
         }
         android.content.SharedPreferences p = mActivity.getSharedPreferences("video_backups", 0);
-        if (!granted && !p.getBoolean("asked_read", false)) {
-            p.edit().putBoolean("asked_read", true).apply();
-            mActivity.requestPermissions(new String[] {perm}, 4711);
+        if (!granted && !p.getBoolean("asked_read2", false)) {
+            p.edit().putBoolean("asked_read2", true).apply();
+            mActivity.requestPermissions(perm.equals(perm2) ? new String[] {perm} : new String[] {perm, perm2}, 4711);
         }
     }
 
@@ -258,8 +261,13 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                     m2.start();
                     sCurrentId = VideoBackups.idOf(f);
                     sCurrentPlayer = m2;
-                    mClipStart = SystemClock.uptimeMillis();
-                    mUi.post(mTick);
+                    // the fade in only once the new piece's first frame is on the surface: before it, the surface still has the last
+                    // frame of the piece before (it flickered through the fade's first moments)
+                    m2.setOnInfoListener((m3, what, extra) -> {
+                        if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) beginFade(m3);
+                        return false;
+                    });
+                    mUi.postDelayed(() -> beginFade(m2), 1_200);    // no word of it (some decoders): anyway
                 });
                 mp.seekTo(at);
             });
@@ -275,6 +283,17 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             endClip(p);
         }
     }
+
+    private void beginFade(MediaPlayer p) {
+        if (p != mPlayer || mClipStarted == p) {
+            return;
+        }
+        mClipStarted = p;
+        mClipStart = SystemClock.uptimeMillis();
+        mUi.post(mTick);
+    }
+
+    private MediaPlayer mClipStarted;
 
     /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
     private final Runnable mTick = new Runnable() {

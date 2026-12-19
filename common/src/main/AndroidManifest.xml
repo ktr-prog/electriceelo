@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
     <!-- Electric Eel offline: the saved videos in Movies/ElectricEel Offline are read again after a reinstall -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <!-- Electric Eel: the History, plays and Home kept outside the app in a picture (see OutsideStore) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
     <!-- Android 11+: restore backups made by other app ids (Documents/SmartTubeBackup). Settings - Apps - Special app access - All files access -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="AllFilesAccessPolicy,ScopedStorage"/>

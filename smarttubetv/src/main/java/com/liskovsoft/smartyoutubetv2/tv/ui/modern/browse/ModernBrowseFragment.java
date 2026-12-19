@@ -677,6 +677,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
                 return;
             }
             fitNowPlaying();
+            // its scrolling stops when something unselects it (a parent's selection, a dialog): on again
+            if (!mNowPlaying.isSelected()) mNowPlaying.setSelected(true);
             String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
             if (id != null) {
                 if (!id.equals(mNowPlayingId)) {
@@ -710,7 +712,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         float dp = getResources().getDisplayMetrics().density;
         int groupRight = (int) (group.getRight() + group.getTranslationX());
         int width = mTopBar.getWidth() - groupRight - getResources().getDimensionPixelSize(R.dimen.modern_logo_margin_end) - (int) (32 * dp);
-        width = Math.max((int) (80 * dp), width);
+        // in the corner: a small place (up to 220 dp), never into the search box
+        width = Math.max((int) (80 * dp), Math.min((int) (220 * dp), width));
         ViewGroup.LayoutParams lp = mNowPlaying.getLayoutParams();
         if (lp != null && lp.width != width) {
             lp.width = width;
@@ -735,7 +738,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         ViewGroup bar = (ViewGroup) logo.getParent();
         android.widget.TextView tv = new android.widget.TextView(getContext());
         float dp = getResources().getDisplayMetrics().density;
-        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
         tv.setTextColor(0xFFFFFFFF);
         // the whole title runs through (too long for its place: it scrolls, again and again)
         tv.setSingleLine(true);

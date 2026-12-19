@@ -62,8 +62,22 @@ public final class HomeCache {
             }
             if (all.length() > 0) {
                 prefs(context).edit().putString("rows", all.toString()).putLong("ts", System.currentTimeMillis()).apply();
+                LocalHistory.persist(context);      // kept outside the app too
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    /** the rows as kept (for the data kept outside the app, see LocalHistory), null if none */
+    @androidx.annotation.Nullable
+    public static String raw(Context context) {
+        return prefs(context).getString("rows", null);
+    }
+
+    /** after a new install: the rows kept outside, where there are none here */
+    public static void restoreRaw(Context context, String rows) {
+        if (prefs(context).getString("rows", null) == null && rows != null) {
+            prefs(context).edit().putString("rows", rows).apply();
         }
     }
 

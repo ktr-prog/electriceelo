@@ -4,4 +4,4 @@
     android:interpolator="@android:interpolator/accelerate_quad"
     android:fromAlpha="1.0"
     android:toAlpha="0.0"
-    android:duration="280" />
+    android:duration="200" />

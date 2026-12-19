@@ -191,8 +191,15 @@ public final class ModernStatePage {
                 device.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
                 box.addView(device, lineParams(d, 10));
             }
-            box.addView(line(context, d, "Videos einfach vom Handy aus schicken.", textSp, 0xE6FFFFFF),
-                    lineParams(d, data.device() != null ? 10 : 4));
+            // nothing to press here: right from the sidebar goes on to the top bar's first button (the download button)
+            View forward = new View(context);
+            forward.setFocusable(true);
+            forward.setOnFocusChangeListener((v, has) -> {
+                if (!has) return;
+                View target = v.getRootView().findViewById(R.id.modern_top_bar_mic);
+                if (target != null && target.isShown()) target.requestFocus();
+            });
+            actions.addView(forward, new android.widget.LinearLayout.LayoutParams(1, 1));
             box.addView(actions, lineParams(d, 0));
             return page;
         }
@@ -242,8 +249,9 @@ public final class ModernStatePage {
         actions.addView(refresh, fp);
         codeRow.addView(actions);
         android.widget.LinearLayout.LayoutParams cp = lineParams(d, 12);
-        // the code in the middle (the button beside it sticks out on the right by as much as it's wide)
-        cp.setMarginStart((int) (56 * d));
+        // the code in the middle of the lines (the button beside it sticks out on the right): a centered child is moved by its whole
+        // margin, so half the button and its gap (measured in the emulator: with the whole, the code stood right of the middle)
+        cp.setMarginStart((int) (28 * d));
         box.addView(codeRow, cp);
         box.addView(line(context, d, "eingeben.", textSp, 0xE6FFFFFF), lineParams(d, 12));
         return page;
@@ -266,19 +274,50 @@ public final class ModernStatePage {
         return t;
     }
 
-    /** a small round button: faint, white with the icon dark while it has the focus */
+    /** a small round button: faint, lit with a white ring while it has the focus; always a circle (whatever the view's shape) */
     private static android.graphics.drawable.Drawable focusCircle(float d) {
-        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
-        normal.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        normal.setColor(0x26FFFFFF);
-        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
-        focused.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        focused.setColor(0x4DFFFFFF);
-        focused.setStroke((int) (2 * d), 0xE6FFFFFF);
         android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
-        s.addState(new int[] {android.R.attr.state_focused}, focused);
-        s.addState(new int[] {}, normal);
+        s.addState(new int[] {android.R.attr.state_focused}, new Circle(0x4DFFFFFF, 0xE6FFFFFF, 2 * d));
+        s.addState(new int[] {}, new Circle(0x26FFFFFF, 0, 0));
         return s;
+    }
+
+    /** a circle in the middle of the bounds, as wide as their smaller side */
+    private static final class Circle extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint mFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint mRing = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float mRingWidth;
+
+        Circle(int fill, int ring, float ringWidth) {
+            mFill.setColor(fill);
+            mRing.setColor(ring);
+            mRing.setStyle(android.graphics.Paint.Style.STROKE);
+            mRing.setStrokeWidth(ringWidth);
+            mRingWidth = ringWidth;
+        }
+
+        @Override
+        public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float r = Math.min(b.width(), b.height()) / 2f;
+            canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), r, mFill);
+            if (mRingWidth > 0) {
+                canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), r - mRingWidth / 2f, mRing);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(@Nullable android.graphics.ColorFilter colorFilter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
     }
 
     /** "Dein YouTube. Deine Regeln." */

@@ -110,6 +110,10 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             return;
         }
         mList = VideoBackups.byPlays(mActivity);
+        // their SponsorBlock segments known (asked for in the background, kept)
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (File f : mList) ids.add(VideoBackups.idOf(f));
+        com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.warmUp(mActivity, ids);
         // nothing saved yet: the music instead
         MusicBed.want(mActivity, "browse", mList.isEmpty());
         if (mList.isEmpty()) {
@@ -159,10 +163,12 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         MusicBed.want(mActivity, "browse", false);
         mUi.removeCallbacksAndMessages(null);
         MediaPlayer p = mPlayer;
-        // (into the search: its sound fades out under the search music, see stop)
+        // still (its last picture stays on the surface) and silent: no decoding beside the player that comes (it stuttered);
+        // into the search its sound fades out under the search music instead (see stop)
         if (p != null && !sGentle) {
             try {
                 p.setVolume(0f, 0f);
+                p.pause();
             } catch (Exception ignored) {
             }
         }
@@ -258,8 +264,16 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         content.addView(mVeil, 2, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    /** the first piece after the app starts: a moment later, the screen first (its first frames and cards come quicker) */
+    private static boolean sWarm;
+
     private void next() {
         if (!mRunning || mSurface == null) {
+            return;
+        }
+        if (!sWarm) {
+            sWarm = true;
+            mUi.postDelayed(this::next, 1500);
             return;
         }
         if (mIndex >= mList.size()) {
@@ -291,6 +305,13 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                 int lo = (int) (d * 0.1);
                 int hi = (int) (d - mClipMs - 1_000);
                 int at = hi > lo ? lo + mRandom.nextInt(hi - lo) : Math.max(0, hi);
+                // SponsorBlock: as the player, the segments skipped (the piece doesn't start in one, one met is jumped over)
+                mSegments = com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.get(mActivity, VideoBackups.idOf(f));
+                long skipped = com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.skip(mSegments, at);
+                if (skipped != at && skipped < d - 6_000) {
+                    at = (int) skipped;
+                    mClipMs = Math.min(mClipMs, Math.max(5_000, d - at - 1_000));
+                }
                 mp.setOnSeekCompleteListener(m2 -> {
                     m2.setOnSeekCompleteListener(null);
                     if (m2 != mPlayer) {
@@ -332,6 +353,8 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     }
 
     private MediaPlayer mClipStarted;
+    private volatile long[][] mSegments;
+    private long mSeekedAt;
 
     /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
     private final Runnable mTick = new Runnable() {
@@ -351,6 +374,23 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             }
             if (mCover != null) {
                 mCover.setAlpha(1f - k);
+            }
+            // a SponsorBlock segment reached: over it (as the player does)
+            long[][] segs = mSegments;
+            if (segs != null && segs.length > 0 && SystemClock.uptimeMillis() > mSeekedAt + 700) {
+                try {
+                    long pos = p.getCurrentPosition();
+                    long to = com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.skip(segs, pos);
+                    if (to != pos) {
+                        mSeekedAt = SystemClock.uptimeMillis();
+                        if (to >= p.getDuration() - 1_000) {
+                            endClip(p);
+                            return;
+                        }
+                        p.seekTo((int) to);
+                    }
+                } catch (Exception ignored) {
+                }
             }
             if (t >= mClipMs) {
                 endClip(p);

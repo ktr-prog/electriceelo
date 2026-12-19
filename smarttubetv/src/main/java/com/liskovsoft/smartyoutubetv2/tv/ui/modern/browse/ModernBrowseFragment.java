@@ -710,6 +710,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
     };
 
     /** the title keeps to its own place on the right: from past the search box (with a gap) to the screen's edge */
+    private boolean mRailOpen;
+
     private void fitNowPlaying() {
         if (mNowPlaying == null || mTopBar == null) return;
         View group = mTopBar.findViewById(R.id.modern_top_bar_search_group);
@@ -718,11 +720,11 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         int groupRight = (int) (group.getRight() + group.getTranslationX());
         int width = mTopBar.getWidth() - groupRight - (int) (NOW_PLAYING_END_DP * dp) - (int) (32 * dp);
         // in the corner: a small place (up to 160 dp), never into the search box: without room (the sidebar open) it's hidden
-        boolean noRoom = width < (int) (100 * dp);
+        boolean noRoom = mRailOpen || width < (int) (100 * dp);
         if (noRoom != mNowPlayingNoRoom) {
             mNowPlayingNoRoom = noRoom;
             mNowPlaying.animate().cancel();
-            mNowPlaying.animate().alpha(noRoom ? 0f : 1f).setDuration(200).start();
+            mNowPlaying.animate().alpha(noRoom ? 0f : 1f).setDuration(noRoom ? 120 : 200).start();
         }
         if (noRoom) return;
         width = Math.min((int) (160 * dp), width);
@@ -839,7 +841,9 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         mContent.setTranslationX(shift);
         // The clock and the logo stay at the end of the screen, only the search group follows the content
         mTopBar.findViewById(R.id.modern_top_bar_search_group).setTranslationX(shift);
-        fitNowPlaying();        // the title gives way to the search box moving toward it
+        // the title goes as soon as the sidebar begins to open (not once the search box reaches it), back once it's closed
+        mRailOpen = fraction > 0.001f;
+        fitNowPlaying();
         // Spinner and page states are centered in the page body: they follow the content too
         mProgress.setTranslationX(shift);
     }
@@ -1197,7 +1201,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         mErrorView.setAlpha(replacing ? 1f : 0f);
         mContent.addView(mErrorView);
         if (!replacing) {
-            mErrorView.animate().alpha(1).setDuration(ModernTheme.ANIM_FADE_MS).setInterpolator(ModernTheme.fadeInterpolator());
+            mErrorView.animate().alpha(1).setDuration(200).setInterpolator(ModernTheme.fadeInterpolator()).withLayer();
         }
 
         // Electric Eel (Oma & Opa): the first page at the start (Verbinden): its button takes the focus (not the download button,
@@ -1210,10 +1214,15 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
     }
 
     private boolean mPageFocusedOnce;
+    private long mSectionShownAt;
 
     /** the pages shown now go on the content's overlay (drawn where they are, no focus, no layout) and fade out there */
     private void fadeOutContent() {
-        if (mContent == null || !mContent.isAttachedToWindow() || mContent.getChildCount() == 0) {
+        long now = android.os.SystemClock.uptimeMillis();
+        long shownFor = now - mSectionShownAt;
+        mSectionShownAt = now;
+        // not a page only just shown (the start of the app goes through a few, and a quick run down the sidebar): it simply goes
+        if (mContent == null || !mContent.isAttachedToWindow() || mContent.getChildCount() == 0 || shownFor < 700) {
             return;
         }
         android.view.ViewGroupOverlay overlay = mContent.getOverlay();
@@ -1224,7 +1233,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             }
             child.animate().cancel();
             overlay.add(child);        // (taken from the content)
-            child.animate().alpha(0f).setDuration(200).setInterpolator(ModernTheme.fadeInterpolator())
+            // drawn once into a layer and faded as a picture (a page of cards redrawn at each step stuttered)
+            child.animate().alpha(0f).setDuration(150).setInterpolator(ModernTheme.fadeInterpolator()).withLayer()
                     .withEndAction(() -> overlay.remove(child)).start();
         }
     }

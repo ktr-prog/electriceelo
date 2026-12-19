@@ -38,6 +38,7 @@ public class UriBackgroundManager {
     private SimpleTarget<Bitmap> mBackgroundTarget;
     /** Electric Eel (Oma & Opa): the picture shown till the video comes: it stays over the video's surface till its first frame */
     private Bitmap mShownBitmap;
+    private int mImageToken;
 
     public UriBackgroundManager(Activity activity) {
         mActivity = activity;
@@ -155,6 +156,7 @@ public class UriBackgroundManager {
         }
 
         if (uri == null) {
+            ++mImageToken;      // a picture still on its way isn't shown any more
             // The video plays: its surface shows, still covered till its first frame (see #uncoverSurface)
             // Electric Eel (Oma & Opa): covered by the picture shown till now (not black in between), faded out at the first frame
             Bitmap shown = mShownBitmap;
@@ -164,7 +166,8 @@ public class UriBackgroundManager {
                 if (cover != null) {
                     cover.animate().cancel();
                     cover.setAlpha(1f);
-                    cover.setBackground(new android.graphics.drawable.BitmapDrawable(mActivity.getResources(), shown));
+                    // cropped to the video's frame (not stretched into it: a 4:3 video's was)
+                    cover.setBackground(new CropDrawable(shown));
                     cover.setVisibility(View.VISIBLE);
                 }
             }
@@ -176,8 +179,11 @@ public class UriBackgroundManager {
         // The image shows where the video was: the surface is hidden, its cover goes with it
         setSurfaceCovered(false, 0);
 
-        int width = mMetrics.widthPixels;
-        int height = mMetrics.heightPixels;
+        // Electric Eel (Oma & Opa): half the screen's size (a quarter of the pixels to decode as the video starts; it's shown only
+        // till the first frame)
+        int width = mMetrics.widthPixels / 2;
+        int height = mMetrics.heightPixels / 2;
+        final int token = ++mImageToken;
 
         RequestOptions options = ViewUtil.glideOptions()
                 .centerCrop()
@@ -194,6 +200,11 @@ public class UriBackgroundManager {
                             Transition<? super Bitmap> transition) {
                         // The bitmap may come after the activity went: its callback was already on its way (CX17FXZW #20, 0.8 s after
                         // a video that couldn't play closed the player)
+                        // come after the video began (e.g. the picture from the network, slower than the video): not shown at
+                        // all (it stayed behind the video, seen around a video narrower than the screen)
+                        if (token != mImageToken) {
+                            return;
+                        }
                         if (mBackgroundManager != null) {
                             mBackgroundManager.setBitmap(resource);
                             // still shown (the video not come yet): kept for the cover (see above)
@@ -228,6 +239,7 @@ public class UriBackgroundManager {
 
         int color = ContextCompat.getColor(mActivity, colorResId);
         mShownBitmap = null;
+        ++mImageToken;
 
         // The surface shown (a video's): covered in the color, not hidden. A hidden surface is destroyed, and the player's decoder with
         // it, which a stop keeps for the next video (see ExoPlayerController#resetPlayerState): every next video made its video decoder
@@ -278,5 +290,47 @@ public class UriBackgroundManager {
         cover.setVisibility(covered ? View.VISIBLE : View.GONE);
 
         return true;
+    }
+
+    /** the bitmap filling the bounds, cropped in the middle (as centerCrop), never stretched */
+    private static final class CropDrawable extends android.graphics.drawable.Drawable {
+        private final Bitmap mBitmap;
+        private final android.graphics.Paint mPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.Rect mSrc = new android.graphics.Rect();
+
+        CropDrawable(Bitmap bitmap) {
+            mBitmap = bitmap;
+        }
+
+        @Override
+        public void draw(@NonNull android.graphics.Canvas canvas) {
+            if (mBitmap.isRecycled()) {
+                canvas.drawColor(0xFF000000);
+                return;
+            }
+            android.graphics.Rect b = getBounds();
+            int bw = mBitmap.getWidth(), bh = mBitmap.getHeight();
+            if (b.width() <= 0 || b.height() <= 0 || bw <= 0 || bh <= 0) return;
+            float scale = Math.max(b.width() / (float) bw, b.height() / (float) bh);
+            int sw = Math.round(b.width() / scale), sh = Math.round(b.height() / scale);
+            int sx = (bw - sw) / 2, sy = (bh - sh) / 2;
+            mSrc.set(sx, sy, sx + sw, sy + sh);
+            canvas.drawBitmap(mBitmap, mSrc, b, mPaint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            mPaint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(@androidx.annotation.Nullable android.graphics.ColorFilter colorFilter) {
+            mPaint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.OPAQUE;
+        }
     }
 }

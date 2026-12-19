@@ -38,7 +38,7 @@
         <item name="itemsVerticalGridStyle">@style/GridViewStyle</item>
         <item name="rowHorizontalGridStyle">@style/RowViewStyle</item>
         <!-- Disable activity transition animations -->
-        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowAnimationStyle">@style/EE.WindowAnimations</item>
         <!-- Make activity fullscreen -->
         <item name="android:windowFullscreen">true</item>
         <!-- Overlay bottom bar (can't hide it from styles) -->
@@ -66,7 +66,7 @@
         <item name="rowHorizontalGridStyle">@style/RowViewStyle</item>
         <item name="headersVerticalGridStyle">@style/BrowseHeaderStyle</item>
         <!-- Disable activity transition animations -->
-        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowAnimationStyle">@style/EE.WindowAnimations</item>
         <!-- Make activity fullscreen -->
         <item name="android:windowFullscreen">true</item>
         <!-- Overlay bottom bar (can't hide it from styles) -->
@@ -84,7 +84,7 @@
         <item name="android:windowBackground">@color/shelf_background_dark</item>
         <item name="shelfBackground">@color/shelf_background_dark</item>
         <!-- Disable activity transition animations -->
-        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowAnimationStyle">@style/EE.WindowAnimations</item>
         <!-- Make activity fullscreen -->
         <item name="android:windowFullscreen">true</item>
         <!-- Overlay bottom bar (can't hide it from styles) -->
@@ -117,7 +117,7 @@
         <item name="android:colorAccent" tools:targetApi="21">@color/fastlane_background</item>
         <item name="android:colorPrimary" tools:targetApi="21">@color/fastlane_background_dark</item>
         <!-- Disable activity transition animations -->
-        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowAnimationStyle">@style/EE.WindowAnimations</item>
         <!-- Make activity fullscreen -->
         <item name="android:windowFullscreen">true</item>
         <!-- Overlay bottom bar (can't hide it from styles) -->
@@ -305,4 +305,21 @@
         <item name="android:progressDrawable">@drawable/progress_bar_electric_blue</item>
     </style>
     <!--  End Color scheme: Electric Blue  -->
+
+    <!-- Electric Eel (Oma & Opa): every screen change a short fade, the screen coming in over the one going (not Android's slide,
+         which pushed the screens sideways: it was seen as a flicker when the search closed, and a video opened with a jolt) -->
+    <style name="EE.WindowAnimations" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/ee_fade_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/ee_stay</item>
+        <item name="android:activityCloseEnterAnimation">@anim/ee_stay</item>
+        <item name="android:activityCloseExitAnimation">@anim/ee_fade_out</item>
+        <item name="android:taskOpenEnterAnimation">@anim/ee_fade_in</item>
+        <item name="android:taskOpenExitAnimation">@anim/ee_stay</item>
+        <item name="android:taskCloseEnterAnimation">@anim/ee_stay</item>
+        <item name="android:taskCloseExitAnimation">@anim/ee_fade_out</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/ee_fade_in</item>
+        <item name="android:taskToFrontExitAnimation">@anim/ee_stay</item>
+        <item name="android:taskToBackEnterAnimation">@anim/ee_stay</item>
+        <item name="android:taskToBackExitAnimation">@anim/ee_fade_out</item>
+    </style>
 </resources>

@@ -52,9 +52,6 @@ public class ModernSearchActivity extends LeanbackActivity {
     @Override
     public void finishReally() {
         super.finishReally();
-        // Electric Eel (Oma & Opa): the search fades out over the start screen, which is drawn under it meanwhile (its first frames
-        // flickered: the search bar, the Verbinden text)
-        overridePendingTransition(0, android.R.anim.fade_out);
         mFragment.onFinish();
     }
 

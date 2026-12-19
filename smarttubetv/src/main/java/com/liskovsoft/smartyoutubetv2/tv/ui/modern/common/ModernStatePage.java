@@ -139,19 +139,19 @@ public final class ModernStatePage {
         // lined up with the sidebar's entries exactly (their middle on the screen), whatever the margins above
         // (only while the page is shown; the rail looked for once: a walk of the whole window at each layout made it stutter)
         com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail[] rail = {null};
-        android.view.ViewTreeObserver.OnGlobalLayoutListener align = () -> {
+        android.view.ViewTreeObserver.OnGlobalLayoutListener alignToRail = () -> {
             if (rail[0] == null) rail[0] = findRail(page.getRootView());
             alignWithRail(rail[0], box);
         };
         page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
-                v.getViewTreeObserver().addOnGlobalLayoutListener(align);
+                v.getViewTreeObserver().addOnGlobalLayoutListener(alignToRail);
             }
 
             @Override
             public void onViewDetachedFromWindow(View v) {
-                v.getViewTreeObserver().removeOnGlobalLayoutListener(align);
+                v.getViewTreeObserver().removeOnGlobalLayoutListener(alignToRail);
             }
         });
 

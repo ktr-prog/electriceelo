@@ -57,7 +57,12 @@ public final class OfflineDialog {
                 .append(" · ").append(gb(st.savedBytes)).append("\n\n");
         if (st.title != null) {
             sb.append("Jetzt: ").append(st.title);
-            if (st.total > 0) {
+            // which part: picture and sound come one after the other, then they're put together
+            if (st.step != null && !st.step.isEmpty()) {
+                sb.append("\n").append(st.step);
+                if (st.total > 0) sb.append(": ").append(st.done * 100 / st.total).append(" %")
+                        .append(" (").append(mb(st.done)).append(" von ").append(mb(st.total)).append(")");
+            } else if (st.total > 0) {
                 sb.append(" – ").append(st.done * 100 / st.total).append(" %");
             }
             sb.append("\n");

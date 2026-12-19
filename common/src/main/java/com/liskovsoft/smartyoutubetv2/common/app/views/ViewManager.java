@@ -524,7 +524,8 @@ public class ViewManager {
     private static android.os.Bundle fadeOptions(Context context, Intent intent) {
         try {
             // the player a little longer (0.32 s): the start screen and its sound fade out under it, no cut
-            boolean player = intent.getComponent() != null && intent.getComponent().getClassName().contains("Playback");
+            // (the player as the search: the same fade, the one that's liked)
+            boolean player = false;
             int in = context.getResources().getIdentifier(player ? "ee_fade_in_player" : "ee_fade_in", "anim", context.getPackageName());
             int stay = context.getResources().getIdentifier(player ? "ee_stay_player" : "ee_stay", "anim", context.getPackageName());
             return in != 0 && stay != 0 ? android.app.ActivityOptions.makeCustomAnimation(context, in, stay).toBundle() : null;

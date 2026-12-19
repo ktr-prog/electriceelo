@@ -1334,20 +1334,36 @@ public final class VideoBackups {
     // ------------------------------------------------------------------------------------------------------------- space
 
     /** room for a new backup: the backups played longest ago go while less than 1.5 GB would be left */
+    /**
+     * Room for a new video: when the storage is full, the 3 least played saved videos go (the oldest first among the same plays),
+     * then 3 more, as long as there isn't room. Never the one being saved.
+     */
     private static boolean makeSpace(long need) {
         File d = dir(sContext);
+        if (free(d) - need >= MIN_FREE) {
+            return true;
+        }
         List<File> files = all(sContext);
-        Collections.sort(files, (x, y) -> Long.compare(x.lastModified(), y.lastModified()));
+        SharedPreferences p = prefs();
+        Collections.sort(files, (x, y) -> {
+            int px = p.getInt("plays_" + idOf(x), 0), py = p.getInt("plays_" + idOf(y), 0);
+            return px != py ? Integer.compare(px, py) : Long.compare(x.lastModified(), y.lastModified());
+        });
         int i = 0;
         while (free(d) - need < MIN_FREE) {
             if (i >= files.size()) {
                 return false;
             }
-            File f = files.get(i++);
-            Log.i(TAG, "space: removing " + f.getName());
-            if (f.delete()) {
-                synchronized (VideoBackups.class) {
-                    saved(sContext).remove(idOf(f));
+            // three at a time
+            for (int n = 0; n < 3 && i < files.size(); n++) {
+                File f = files.get(i++);
+                String id = idOf(f);
+                if (id != null && id.equals(sCurId) && f.getName().endsWith(".part")) continue;
+                Log.i(TAG, "space: removing " + f.getName() + " (" + p.getInt("plays_" + id, 0) + " plays)");
+                if (f.delete()) {
+                    synchronized (VideoBackups.class) {
+                        saved(sContext).remove(id);
+                    }
                 }
             }
         }

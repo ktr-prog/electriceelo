@@ -108,9 +108,16 @@ public class ModernBrowseActivity extends LeanbackActivity {
     protected void onPause() {
         // a video's menu (a dialog over this screen): the pieces go on under it; stopped when the screen is left (onStop)
         if (mBackdrop != null && !com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.keepUnderDialog()) {
-            // another screen fades in over this one (a video, the search): the picture stays as it is under it, only the sound
-            // goes; all stopped once this screen is hidden (onStop)
-            mBackdrop.quiet();
+            if (com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted
+                    == com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView.class) {
+                // a video: as into the search, the piece goes on under the player fading in, its sound fading out; released at
+                // once when this screen is hidden (its decoder free for the video: kept, the video loaded slowly)
+                mBackdrop.handOffToPlayer();
+            } else {
+                // another screen fades in over this one: the picture stays as it is under it, only the sound goes; all stopped
+                // once this screen is hidden (onStop)
+                mBackdrop.quiet();
+            }
         }
         super.onPause();
     }

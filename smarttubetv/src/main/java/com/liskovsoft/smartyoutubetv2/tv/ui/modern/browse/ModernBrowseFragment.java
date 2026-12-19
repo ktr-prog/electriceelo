@@ -700,6 +700,11 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
                 mNowPlaying.setTitle("▶  " + (title != null ? title : ""));
             }
             // (between two pieces the title stays: the next one takes its place)
+            // no piece yet (none saved): nothing there to go to with the remote (an empty pill was focused)
+            boolean any = mNowPlayingId != null;
+            if (mNowPlaying.isFocusable() != any) {
+                mNowPlaying.setFocusable(any);
+            }
             mHandler.postDelayed(this, 1000);
         }
     };
@@ -744,6 +749,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         // top right, where the logo was (the search box and the download button are in the middle)
         ViewGroup bar = (ViewGroup) logo.getParent();
         com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView tv = new com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView(getContext());
+        tv.setFocusable(false);     // till a piece plays (see mNowPlayingTick)
         float dp = getResources().getDisplayMetrics().density;
         tv.setTextSizeSp(14);
         // the whole title runs through without stopping (see TickerView)

@@ -540,7 +540,7 @@ public class VideoLoaderController extends BasePlayerController {
     public void onPlay() {
         Video video = getVideo();
         confirmClientPick(video);
-        VideoBackups.setStreaming(mBackupVideoId == null);
+        VideoBackups.setStreaming(true);            // a video plays (also a saved one): the saving goes on slowly, it doesn't make it stutter
 
         // Streams given for no longer than that: the ones fetched again would be as close to expiring, fetched again at their start, and
         // so on. Only their last minutes then, as before.
@@ -974,7 +974,7 @@ public class VideoLoaderController extends BasePlayerController {
         VideoBackups.setPlayingOffline(video.videoId);
         mStreamsExpireTimeMs = 0;
         VideoBackups.touch(backup);
-        VideoBackups.setStreaming(false);
+        VideoBackups.setStreaming(true);        // the saving slowed down meanwhile (its disk and CPU made the start stutter)
         player.openUrlList(Collections.singletonList(Uri.fromFile(backup).toString()));
     }
 

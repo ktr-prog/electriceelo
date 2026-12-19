@@ -40,6 +40,22 @@ public class AppDataSourceManager {
     public List<SettingsItem> getSettingItems(Context context) {
         List<SettingsItem> settingItems = new ArrayList<>();
 
+        // Electric Eel (Oma & Opa): first, the device's Wi-Fi settings, directly
+        settingItems.add(new SettingsItem("WLAN-Einstellungen", () -> {
+            try {
+                android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS);
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(i);
+            } catch (Exception e) {
+                try {
+                    android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS);
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(i);
+                } catch (Exception ignored) {
+                }
+            }
+        }, R.drawable.settings_network));
+
         settingItems.add(new SettingsItem(
                 context.getString(R.string.settings_accounts), () -> AccountSettingsPresenter.instance(context).show(), R.drawable.settings_account));
         settingItems.add(new SettingsItem(

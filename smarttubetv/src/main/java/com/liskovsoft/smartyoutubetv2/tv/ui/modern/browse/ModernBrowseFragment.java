@@ -676,6 +676,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             if (mNowPlaying == null || getContext() == null) {
                 return;
             }
+            fitNowPlaying();
             String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
             if (id != null) {
                 if (!id.equals(mNowPlayingId)) {
@@ -700,6 +701,22 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             mHandler.postDelayed(this, 1000);
         }
     };
+
+    /** the title keeps to its own place on the right: from past the search box (with a gap) to the screen's edge */
+    private void fitNowPlaying() {
+        if (mNowPlaying == null || mTopBar == null) return;
+        View group = mTopBar.findViewById(R.id.modern_top_bar_search_group);
+        if (group == null || group.getWidth() == 0 || mTopBar.getWidth() == 0) return;
+        float dp = getResources().getDisplayMetrics().density;
+        int groupRight = (int) (group.getRight() + group.getTranslationX());
+        int width = mTopBar.getWidth() - groupRight - getResources().getDimensionPixelSize(R.dimen.modern_logo_margin_end) - (int) (32 * dp);
+        width = Math.max((int) (80 * dp), width);
+        ViewGroup.LayoutParams lp = mNowPlaying.getLayoutParams();
+        if (lp != null && lp.width != width) {
+            lp.width = width;
+            mNowPlaying.setLayoutParams(lp);
+        }
+    }
 
     /**
      * Top right: what the 30 s piece behind the start screen is (see BackdropClips). Selected and pressed, it plays on, full screen, in

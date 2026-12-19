@@ -29,12 +29,16 @@ public final class LocalHistory {
     private static volatile boolean sRestored;
     private static volatile boolean sWriteQueued;
 
-    /** where the History is kept outside the app (the first that can be read back wins) */
+    /** the name of the History's file beside the saved videos (no saved video, see VideoBackups) */
+    public static final String OUTSIDE_NAME = "ElectricEel-Verlauf.mp4";
+
+    /** where the History is kept outside the app (all that can be read are merged) */
     private static java.io.File[] files() {
         java.io.File movies = VideoBackups.sharedDir();
         return new java.io.File[] {
-                // the one that can be read back after the app was installed anew: a "video" (by its name) beside the saved videos, read with
-                // the permission for videos; the others can't be read then (Android lets only media be), only written
+                // the one that can be read back after the app was installed anew: a "video" (by its name, so Android lists it as one)
+                // beside the saved videos, read with the permission for videos; the others can't be read then, only written
+                movies != null ? new java.io.File(movies, OUTSIDE_NAME) : null,
                 movies != null ? new java.io.File(movies, ".verlauf.mp4") : null,
                 new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
                         "ElectricEel/verlauf.json"),
@@ -43,28 +47,34 @@ public final class LocalHistory {
         };
     }
 
-    /** at the app's start: the History read back from outside, if the app was installed anew (before the plays order anything) */
+    /** at the app's start (and after the permission to read videos): the History outside merged in, the titles back */
     public static void init(Context context) {
-        restoreOnce(context.getApplicationContext());
+        mergeOutside(context.getApplicationContext());
         fixTitles(context);                 // lines still without a title: from YouTube
     }
 
-    /** once: the app's own History empty (installed anew)? It's read back from the files outside */
-    private static void restoreOnce(Context context) {
+    /**
+     * The files outside read (once they can be: with the permission to read videos, which a new install asks for first) and merged
+     * with the app's own History, the latest of each video first. Until then nothing is written outside: a History started anew must
+     * not replace the one kept there.
+     */
+    private static void mergeOutside(Context context) {
         if (sRestored) return;
-        sRestored = true;
-        try {
-            if (new JSONArray(prefs(context).getString("list", "[]")).length() > 0) return;
-        } catch (Exception ignored) {
+        String perm = android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (context.checkSelfPermission(perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            android.util.Log.i(TAG, "outside: not yet (no permission to read videos)");
+            return;
         }
-        JSONObject best = null;
-        String from = null;
+        java.util.Map<String, JSONObject> byId = new java.util.HashMap<>();
+        JSONObject plays = new JSONObject();
+        JSONObject titles = new JSONObject();
+        boolean failed = false;
         StringBuilder tried = new StringBuilder();
         for (java.io.File f : files()) {
             if (f == null) continue;
             try {
-                if (!f.isFile()) {
-                    tried.append(f.getPath()).append(": none; ");
+                if (!f.exists()) {
+                    tried.append(f.getName()).append(": none; ");
                     continue;
                 }
                 byte[] b = new byte[(int) f.length()];
@@ -77,35 +87,85 @@ public final class LocalHistory {
                     }
                 }
                 JSONObject o = new JSONObject(new String(b, "UTF-8"));
-                int len = o.optJSONArray("list") != null ? o.optJSONArray("list").length() : 0;
-                tried.append(f.getPath()).append(": ").append(len).append("; ");
-                if (best == null || len > best.optJSONArray("list").length()) {
-                    best = o;
-                    from = f.getPath();
+                JSONArray list = o.optJSONArray("list");
+                tried.append(f.getName()).append(": ").append(list != null ? list.length() : 0).append("; ");
+                if (list != null) {
+                    for (int i = 0; i < list.length(); i++) {
+                        JSONObject e = list.optJSONObject(i);
+                        if (e == null || TextUtils.isEmpty(e.optString("id"))) continue;
+                        JSONObject had = byId.get(e.optString("id"));
+                        if (had == null || e.optLong("ts") > had.optLong("ts")) byId.put(e.optString("id"), e);
+                    }
                 }
+                mergeInto(plays, o.optJSONObject("plays"), true);
+                mergeInto(titles, o.optJSONObject("titles"), false);
             } catch (Throwable e) {
-                tried.append(f.getPath()).append(": ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append("; ");
+                // e.g. EACCES: Download and Documents after a new install; the video-named file is the one that counts
+                tried.append(f.getName()).append(": ").append(e.getClass().getSimpleName()).append("; ");
+                if (OUTSIDE_NAME.equals(f.getName())) failed = true;
             }
         }
-        android.util.Log.i(TAG, "restore: " + tried);
-        if (best == null || best.optJSONArray("list") == null || best.optJSONArray("list").length() == 0) return;
-        JSONArray list = best.optJSONArray("list");
-        JSONObject plays = best.optJSONObject("plays");
+        android.util.Log.i(TAG, "outside: " + tried);
+        if (failed) {
+            return;         // tried again at the next start; nothing written outside meanwhile
+        }
+        sRestored = true;
         synchronized (LOCK) {
-            prefs(context).edit().putString("list", list.toString()).apply();
+            try {
+                JSONArray own = new JSONArray(prefs(context).getString("list", "[]"));
+                for (int i = 0; i < own.length(); i++) {
+                    JSONObject e = own.optJSONObject(i);
+                    if (e == null || TextUtils.isEmpty(e.optString("id"))) continue;
+                    JSONObject had = byId.get(e.optString("id"));
+                    if (had == null || e.optLong("ts") >= had.optLong("ts")) {
+                        if (had != null && TextUtils.isEmpty(e.optString("t", null)) && !TextUtils.isEmpty(had.optString("t", null))) {
+                            e.put("t", had.optString("t"));
+                        }
+                        byId.put(e.optString("id"), e);
+                    }
+                }
+                List<JSONObject> all = new ArrayList<>(byId.values());
+                java.util.Collections.sort(all, (x, y) -> Long.compare(y.optLong("ts"), x.optLong("ts")));
+                JSONArray merged = new JSONArray();
+                for (JSONObject e : all) {
+                    if (merged.length() >= MAX) break;
+                    merged.put(e);
+                }
+                prefs(context).edit().putString("list", merged.toString()).commit();
+                for (JSONObject e : all) {
+                    String id = e.optString("id");
+                    VideoBackups.restore(context, id, plays.optInt(id, 0), e.optString("t", null), e.optString("a", null));
+                }
+                java.util.Iterator<String> keys = titles.keys();
+                while (keys.hasNext()) {
+                    String id = keys.next();
+                    JSONObject t = titles.optJSONObject(id);
+                    if (t != null) VideoBackups.restore(context, id, plays.optInt(id, 0), t.optString("t", null), t.optString("a", null));
+                }
+                android.util.Log.i(TAG, "merged: " + merged.length() + " lines, " + titles.length() + " titles of saved videos");
+            } catch (Exception e) {
+                android.util.Log.w(TAG, "merge: " + e);
+            }
         }
-        for (int i = 0; i < list.length(); i++) {
-            JSONObject e = list.optJSONObject(i);
-            if (e == null) continue;
-            String id = e.optString("id");
-            VideoBackups.restore(context, id, plays != null ? plays.optInt(id, 0) : 0, e.optString("t", null), e.optString("a", null));
+        persist(context);
+    }
+
+    private static void mergeInto(JSONObject into, @androidx.annotation.Nullable JSONObject from, boolean max) throws org.json.JSONException {
+        if (from == null) return;
+        java.util.Iterator<String> keys = from.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            if (max) {
+                into.put(k, Math.max(into.optInt(k, 0), from.optInt(k, 0)));
+            } else if (!into.has(k)) {
+                into.put(k, from.get(k));
+            }
         }
-        android.util.Log.i(TAG, "restored " + list.length() + " from " + from);
     }
 
     /** the History (and the plays) written to the files outside the app, a moment later (a few changes at once) */
     public static void persist(Context context) {
-        if (context == null || sWriteQueued) return;
+        if (context == null || sWriteQueued || !sRestored) return;   // not before what's outside was read (see mergeOutside)
         sWriteQueued = true;
         Context app = context.getApplicationContext();
         IO.execute(() -> {
@@ -126,10 +186,25 @@ public final class LocalHistory {
                     int n = VideoBackups.plays(app, id);
                     if (n > 0) plays.put(id, n);
                 }
+                // the titles of all saved videos too: after a new install their cards and pieces have them at once
+                JSONObject titles = new JSONObject();
+                for (java.io.File f : VideoBackups.all(app)) {
+                    String id = VideoBackups.idOf(f);
+                    String t = VideoBackups.title(app, id);
+                    if (TextUtils.isEmpty(t)) continue;
+                    JSONObject e = new JSONObject();
+                    e.put("t", t);
+                    String a = VideoBackups.author(app, id);
+                    if (!TextUtils.isEmpty(a)) e.put("a", a);
+                    titles.put(id, e);
+                    int n = VideoBackups.plays(app, id);
+                    if (n > 0) plays.put(id, n);
+                }
                 JSONObject all = new JSONObject();
-                all.put("v", 1);
+                all.put("v", 2);
                 all.put("list", list);
                 all.put("plays", plays);
+                all.put("titles", titles);
                 byte[] data = all.toString().getBytes("UTF-8");
                 StringBuilder done = new StringBuilder();
                 for (java.io.File f : files()) {
@@ -170,7 +245,7 @@ public final class LocalHistory {
         if (context == null || video == null || TextUtils.isEmpty(video.videoId) || video.isLive) {
             return;
         }
-        restoreOnce(context);
+        mergeOutside(context.getApplicationContext());
         persist(context);
         synchronized (LOCK) {
             try {
@@ -284,7 +359,7 @@ public final class LocalHistory {
 
     public static List<Video> videos(Context context) {
         List<Video> result = new ArrayList<>();
-        restoreOnce(context);
+        mergeOutside(context.getApplicationContext());
         boolean missing = false;
         JSONArray list;
         synchronized (LOCK) {

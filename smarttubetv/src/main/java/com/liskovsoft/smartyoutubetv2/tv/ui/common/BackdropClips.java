@@ -82,6 +82,9 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         if (granted && !sHadReadPermission) {
             sHadReadPermission = true;
             VideoBackups.rescan();
+            // now the History kept outside and the saved videos' titles can be read (a new install asks first)
+            com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.init(mActivity);
+            VideoBackups.fixTitles(mActivity);
         }
         android.content.SharedPreferences p = mActivity.getSharedPreferences("video_backups", 0);
         if (!granted && !p.getBoolean("asked_read", false)) {
@@ -169,10 +172,18 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                 }
             });
         } else if (p != null) {
+            // not on the UI's thread (a release takes a while: the screen stuttered as the video was opened); the decoder is free long
+            // before the player opened needs it
             try {
-                p.release();                     // right now: the video that is opened needs the decoder
+                p.setVolume(0f, 0f);
             } catch (Exception ignored) {
             }
+            new Thread(() -> {
+                try {
+                    p.release();
+                } catch (Exception ignored) {
+                }
+            }, "backdrop-release").start();
         }
         if (mCover != null) {
             mCover.setAlpha(1f);

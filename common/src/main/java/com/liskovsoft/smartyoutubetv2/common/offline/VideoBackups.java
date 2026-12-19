@@ -126,7 +126,7 @@ public final class VideoBackups {
                     String n = f.getName();
                     int dot = n.lastIndexOf('.');
                     // (".verlauf.mp4" is the History, see LocalHistory: no video)
-                    if (dot > 0 && !n.startsWith(".") && f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
+                    if (dot > 0 && !n.startsWith(".") && !n.equals(LocalHistory.OUTSIDE_NAME) && f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
                         m.put(idOf(f), f);
                     }
                 }
@@ -1365,6 +1365,12 @@ public final class VideoBackups {
     public static int plays(Context context, String videoId) {
         init(context);
         return prefs().getInt("plays_" + videoId, 0);
+    }
+
+    @Nullable
+    public static String author(Context context, String videoId) {
+        init(context);
+        return prefs().getString("author_" + videoId, null);
     }
 
     @Nullable

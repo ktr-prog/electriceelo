@@ -134,10 +134,12 @@ public final class ModernStatePage {
         page.addView(box, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.Gravity.CENTER));
 
-        ImageView icon = new ImageView(context);
-        icon.setImageResource(data.connected() ? R.drawable.modern_ic_check_circle_big : R.drawable.icon_cast);
-        icon.setAlpha(0.9f);
-        box.addView(icon, new android.widget.LinearLayout.LayoutParams((int) (72 * d), (int) (72 * d)));
+        if (data.connected()) {
+            ImageView icon = new ImageView(context);
+            icon.setImageResource(R.drawable.modern_ic_check_circle_big);
+            icon.setAlpha(0.9f);
+            box.addView(icon, new android.widget.LinearLayout.LayoutParams((int) (72 * d), (int) (72 * d)));
+        }
 
         // what takes the focus when you go right from the sidebar (as on the other pages): the code, or "Verbunden"
         android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
@@ -145,32 +147,47 @@ public final class ModernStatePage {
         actions.setOrientation(android.widget.LinearLayout.VERTICAL);
         actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
 
+        // one sentence over four lines, the same size and weight: "Über (cast) mit dem Handy verbinden / oder Code / (code) / eingeben und
+        // die Party kann beginnen!"
+        final int textSp = 30;
         TextView title = new TextView(context);
-        title.setText(data.connected() ? "Verbunden" : "Mit dem Handy verbinden");
+        if (data.connected()) {
+            title.setText("Verbunden");
+        } else {
+            android.text.SpannableString text = new android.text.SpannableString("Über # mit dem Handy verbinden");
+            android.graphics.drawable.Drawable cast = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.icon_cast);
+            if (cast != null) {
+                int size = (int) (textSp * 1.1f * context.getResources().getDisplayMetrics().scaledDensity);
+                cast.setBounds(0, 0, size, size);
+                text.setSpan(new android.text.style.ImageSpan(cast, android.text.style.DynamicDrawableSpan.ALIGN_BASELINE), 5, 6,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            title.setText(text);
+        }
         title.setTextColor(0xFFFFFFFF);
-        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSp);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
         title.setGravity(android.view.Gravity.CENTER);
         title.setShadowLayer(12 * d, 0, 0, 0xAA000000);
         android.widget.LinearLayout.LayoutParams tp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        tp.topMargin = (int) (20 * d);
+        tp.topMargin = data.connected() ? (int) (20 * d) : 0;
         box.addView(title, tp);
         if (!data.connected()) {
             // "Mit dem Handy verbinden" / "oder Code" / the code / "und die Party kann beginnen"
-            box.addView(line(context, d, "oder Code", 22, 0xCCFFFFFF), lineParams(d, 10));
+            box.addView(line(context, d, "oder Code", textSp, 0xFFFFFFFF), lineParams(d, 14));
         }
         box.addView(actions, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         if (!data.connected()) {
-            box.addView(line(context, d, "und die Party kann beginnen", 24, 0xFFFFFFFF), lineParams(d, 18));
+            box.addView(line(context, d, "eingeben und die Party kann beginnen!", textSp, 0xFFFFFFFF), lineParams(d, 14));
         }
 
         if (!data.connected()) {
             TextView code = new TextView(context);
             code.setText(data.code());
             code.setTextColor(0xFFFFFFFF);
-            code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 40);
+            code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 36);
             code.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             code.setLetterSpacing(0.12f);
             code.setGravity(android.view.Gravity.CENTER);

@@ -220,12 +220,14 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             }
             Handler h = new Handler(Looper.getMainLooper());
             long t0 = SystemClock.uptimeMillis();
+            // from where its sound is now (a piece only just fading in is still quiet: from full it was loud for a moment)
+            float from = mVolumeNow;
             h.post(new Runnable() {
                 @Override
                 public void run() {
                     float k = 1f - Math.min(1f, (SystemClock.uptimeMillis() - t0) / 1200f);
                     try {
-                        p.setVolume(VOLUME * k * k, VOLUME * k * k);
+                        p.setVolume(from * k * k, from * k * k);
                     } catch (Exception ignored) {
                     }
                     if (k > 0f) {
@@ -346,6 +348,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
 
     private void play(File f, MediaPlayer p) {
         mPlayer = p;
+        mVolumeNow = 0f;
         try {
             p.setSurface(mSurface);
             p.setVolume(0f, 0f);

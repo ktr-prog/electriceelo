@@ -65,19 +65,28 @@ public final class SponsorCache {
             return;
         }
         Context app = context.getApplicationContext();
-        try {
-            YouTubeServiceManager.instance().getMediaItemService()
-                    .getSponsorSegmentsObserve(videoId, SponsorBlockData.instance(app).getEnabledCategories())
-                    .subscribe(segments -> keep(app, videoId, segments),
-                            error -> {
-                                // none (404): nothing to skip in it, kept so
-                                Log.d(TAG, "%s: %s", videoId, error.getMessage());
-                                keep(app, videoId, null);
-                            });
-        } catch (Throwable t) {
-            done(videoId);
-        }
+        // one after the other on a thread of its own, low (not on the screen's thread: after a new install all the saved videos
+        // were asked for at once there, and the menus stuck)
+        EXEC.execute(() -> {
+            try {
+                List<SponsorSegment> segments = YouTubeServiceManager.instance().getMediaItemService()
+                        .getSponsorSegmentsObserve(videoId, SponsorBlockData.instance(app).getEnabledCategories())
+                        .blockingFirst(null);
+                keep(app, videoId, segments);
+            } catch (Throwable t) {
+                // none (404): nothing to skip in it, kept so
+                Log.d(TAG, "%s: %s", videoId, t.getMessage());
+                keep(app, videoId, null);
+            }
+        });
     }
+
+    private static final java.util.concurrent.ExecutorService EXEC = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "sponsor-cache");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.setDaemon(true);
+        return t;
+    });
 
     private static void keep(Context app, String videoId, @Nullable List<SponsorSegment> segments) {
         JSONArray all = new JSONArray();

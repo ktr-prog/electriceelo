@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Electric Eel (Oma & Opa): the History's card "Automatisch speichern" (on) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><color android:color="#FF1E3A2A"/></item>
+    <item android:gravity="center" android:width="56dp" android:height="56dp" android:drawable="@drawable/modern_ic_offline_download"/>
+</layer-list>

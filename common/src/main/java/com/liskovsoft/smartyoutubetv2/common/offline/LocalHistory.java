@@ -412,6 +412,14 @@ public final class LocalHistory {
         return result;
     }
 
+    /** the whole History emptied (also the copy kept outside the app) */
+    public static void clear(Context context) {
+        synchronized (LOCK) {
+            prefs(context).edit().putString("list", "[]").apply();
+        }
+        persist(context);
+    }
+
     public static void remove(Context context, String videoId) {
         persist(context);
         synchronized (LOCK) {

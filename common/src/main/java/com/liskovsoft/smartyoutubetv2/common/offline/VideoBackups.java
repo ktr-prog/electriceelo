@@ -411,7 +411,7 @@ public final class VideoBackups {
         } catch (Exception ignored) {
         }
         ed.apply();
-        if (info.isLive() || find(sContext, videoId) != null) {
+        if (info.isLive() || find(sContext, videoId) != null || !isAutoSave(context)) {
             return;
         }
         try {
@@ -428,7 +428,7 @@ public final class VideoBackups {
         enqueue(videoId);
     }
 
-    private static void init(Context context) {
+    public static void init(Context context) {
         synchronized (LOCK) {
             if (sContext == null) {
                 sContext = context.getApplicationContext();
@@ -496,7 +496,7 @@ public final class VideoBackups {
     }
 
     /** a video's title as known anywhere here (its own, the History's), else "Video" */
-    private static String titleFor(Context context, String id) {
+    public static String titleFor(Context context, String id) {
         String t = prefs().getString("title_" + id, null);
         if (TextUtils.isEmpty(t)) t = LocalHistory.title(context, id);
         return !TextUtils.isEmpty(t) ? t : "Video";
@@ -521,6 +521,27 @@ public final class VideoBackups {
 
     private static void saveQueue(List<String> q) {
         prefs().edit().putString("queue", TextUtils.join(",", q)).apply();
+    }
+
+    /** Electric Eel (Oma & Opa): each video watched saved by itself (the switch in the History), on unless turned off */
+    public static boolean isAutoSave(Context context) {
+        init(context);
+        return prefs().getBoolean("auto_save", true);
+    }
+
+    /** off: nothing more saved by itself, the list still to save emptied and the one being saved stopped */
+    public static void setAutoSave(Context context, boolean on) {
+        init(context);
+        prefs().edit().putBoolean("auto_save", on).apply();
+        if (!on) {
+            synchronized (LOCK) {
+                saveQueue(new java.util.ArrayList<>());
+            }
+            String cur = sCurId;
+            if (cur != null) {
+                sCancelled = cur;
+            }
+        }
     }
 
     private static void enqueue(String videoId) {

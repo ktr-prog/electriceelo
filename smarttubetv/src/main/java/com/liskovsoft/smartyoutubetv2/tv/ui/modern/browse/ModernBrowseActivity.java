@@ -25,7 +25,62 @@ public class ModernBrowseActivity extends LeanbackActivity {
                     .replace(R.id.modern_browse_container, new ModernBrowseFragment(), FRAGMENT_TAG)
                     .commitNow();
         }
+        showLoadingIfNeeded();
     }
+
+    /**
+     * Electric Eel (Oma & Opa): at the app's start, a short loading screen over the start screen while what it reads is read (see
+     * OmaOpaSetup.preload) and its first frames are drawn under it: then it fades away (at least 0.7 s, at most 4 s).
+     */
+    private void showLoadingIfNeeded() {
+        com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.preload(this);
+        if (com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isReady() && sLoadedOnce) {
+            return;
+        }
+        sLoadedOnce = true;
+        float d = getResources().getDisplayMetrics().density;
+        FrameLayout veil = new FrameLayout(this);
+        veil.setBackgroundColor(0xFF0B0B0F);
+        veil.setClickable(true);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        android.widget.TextView title = new android.widget.TextView(this);
+        title.setText("Dein YouTube. Deine Regeln.");
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 34);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        box.addView(title);
+        android.widget.ProgressBar spin = new android.widget.ProgressBar(this);
+        spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xB3FFFFFF));
+        android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams((int) (36 * d), (int) (36 * d));
+        sp.topMargin = (int) (28 * d);
+        box.addView(spin, sp);
+        veil.addView(box, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER));
+        ((FrameLayout) findViewById(R.id.modern_browse_container)).addView(veil, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        long t0 = android.os.SystemClock.uptimeMillis();
+        android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        h.post(new Runnable() {
+            @Override
+            public void run() {
+                long e = android.os.SystemClock.uptimeMillis() - t0;
+                boolean ready = com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isReady();
+                if ((!ready || e < 700) && e < 4000) {
+                    h.postDelayed(this, 100);
+                    return;
+                }
+                veil.animate().alpha(0f).setDuration(300).withLayer().withEndAction(() -> {
+                    if (veil.getParent() instanceof android.view.ViewGroup) {
+                        ((android.view.ViewGroup) veil.getParent()).removeView(veil);
+                    }
+                }).start();
+            }
+        });
+    }
+
+    private static boolean sLoadedOnce;
 
     // the start screen's background: 30 s pieces of the saved videos (see BackdropClips)
     private com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips mBackdrop;

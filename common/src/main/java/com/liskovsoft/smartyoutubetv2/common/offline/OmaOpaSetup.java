@@ -23,10 +23,45 @@ public final class OmaOpaSetup {
     private OmaOpaSetup() {
     }
 
+    private static volatile boolean sReady;
+    private static boolean sPreloading;
+
+    /** what the app reads at its start is read (see preload) */
+    public static boolean isReady() {
+        return sReady;
+    }
+
+    /**
+     * Read off the screen's thread, before the start screen shows (a short loading screen covers it, see ModernBrowseActivity): the
+     * app's stores from the disk (History, Start, the saved videos, SponsorBlock), the pictures kept, the History kept outside the app
+     * (after a new install: a file to unpack). On the screen's thread, all that made the menus stick at first.
+     */
+    public static synchronized void preload(Context context) {
+        if (sPreloading) return;
+        sPreloading = true;
+        Context app = context.getApplicationContext();
+        Thread t = new Thread(() -> {
+            try {
+                for (String name : new String[] {"home_cache", "local_history", "video_backups", "sponsor_cache"}) {
+                    app.getSharedPreferences(name, Context.MODE_PRIVATE).getAll();
+                }
+                CoverStore.warmUp();
+                LocalHistory.init(app);
+                VideoBackups.init(app);
+                VideoBackups.byPlays(app);
+                LocalHistory.videos(app);
+                VideoBackups.fixTitles(app);        // saved videos without a title (file name or YouTube)
+            } catch (Throwable e) {
+                Log.w(TAG, "preload: " + e);
+            }
+            sReady = true;
+        }, "preload");
+        t.setPriority(Thread.NORM_PRIORITY + 1);
+        t.start();
+    }
+
     public static void apply(Context context) {
-        CoverStore.warmUp();
-        LocalHistory.init(context);
-        VideoBackups.fixTitles(context);        // saved videos without a title (file name or YouTube)
+        preload(context);
         SharedPreferences p = context.getSharedPreferences("video_backups", Context.MODE_PRIVATE);
         if (!p.getBoolean("setup_v1", false)) {
             try {

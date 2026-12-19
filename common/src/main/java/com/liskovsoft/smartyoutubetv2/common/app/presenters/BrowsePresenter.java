@@ -581,9 +581,67 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         // Electric Eel (Oma & Opa): the History is the one kept on the TV (no account needed, see LocalHistory)
         mGridMapping.remove(MediaGroup.TYPE_HISTORY);
         mRowMapping.remove(MediaGroup.TYPE_HISTORY);
-        mLocalGridMappings.put(MediaGroup.TYPE_HISTORY, () -> com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(getContext()));
+        mLocalGridMappings.put(MediaGroup.TYPE_HISTORY, this::historyWithSwitches);
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_CHANNELS, this::getBlockedChannels);
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_AI_CHANNELS, () -> AiSListManager.instance(getContext()).getBlockedChannels());
+    }
+
+    private static final String EE_CLEAR = "ee:clear", EE_AUTOSAVE = "ee:autosave";
+
+    /** Electric Eel (Oma & Opa): the History, first two switches as cards: "Verlauf leeren", "Automatisch speichern: An/Aus" */
+    private List<Video> historyWithSwitches() {
+        Context context = getContext();
+        List<Video> all = new ArrayList<>();
+        Video clear = new Video();
+        clear.title = "Verlauf leeren";
+        clear.secondTitle = "Alle Einträge entfernen";
+        clear.reloadPageKey = EE_CLEAR;
+        clear.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_clear";
+        all.add(clear);
+        boolean on = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isAutoSave(context);
+        Video save = new Video();
+        save.title = "Automatisch speichern: " + (on ? "An" : "Aus");
+        save.secondTitle = on ? "Angesehene Videos werden offline gespeichert" : "Es wird nichts mehr gespeichert";
+        save.reloadPageKey = EE_AUTOSAVE;
+        save.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_autosave_" + (on ? "on" : "off");
+        all.add(save);
+        all.addAll(com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(context));
+        return all;
+    }
+
+    /** a switch card of the History pressed (see historyWithSwitches): true when it was one */
+    private boolean onSwitchClicked(Video item) {
+        if (item == null || item.reloadPageKey == null || !item.reloadPageKey.startsWith("ee:")) {
+            return false;
+        }
+        Context context = getContext();
+        if (EE_AUTOSAVE.equals(item.reloadPageKey)) {
+            com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.setAutoSave(context,
+                    !com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isAutoSave(context));
+            refreshIfShown(MediaGroup.TYPE_HISTORY);
+            return true;
+        }
+        // "Verlauf leeren": asked first; the saved videos can go too, or stay (found offline in the search)
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter confirm =
+                com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter.instance(context);
+        List<com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem> options = new ArrayList<>();
+        options.add(com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem.from("Verlauf leeren", o -> {
+            confirm.goBack();
+            com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.clear(context);
+            refreshIfShown(MediaGroup.TYPE_HISTORY);
+        }));
+        options.add(com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem.from("Verlauf und gespeicherte Videos löschen", o -> {
+            confirm.goBack();
+            for (String id : com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.ids(context)) {
+                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.delete(context, id);
+            }
+            com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.clear(context);
+            refreshIfShown(MediaGroup.TYPE_HISTORY);
+        }));
+        options.add(com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem.from("Abbrechen", o -> confirm.goBack()));
+        confirm.appendStringsCategory("Verlauf leeren?", options);
+        confirm.showDialog("Verlauf leeren?");
+        return true;
     }
 
     /**
@@ -987,6 +1045,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
+        if (onSwitchClicked(item)) {
+            return;
+        }
+
         // Check that channels new look enabled and we're on the first columnAdd commentMore actions
         if (belongsToChannelUploadsMultiGrid(item)) {
             if (getMainUIData().isUploadsAutoLoadEnabled()) {
@@ -1003,6 +1065,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     public void onVideoItemLongClicked(Video item) {
         if (getContext() == null) {
             return;
+        }
+
+        if (item != null && item.reloadPageKey != null && item.reloadPageKey.startsWith("ee:")) {
+            return;         // a switch of the History: no menu
         }
 
         if (belongsToChannelUploads(item)) { // We need to be sure we exactly on Channels section

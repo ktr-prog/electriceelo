@@ -696,7 +696,9 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             if (id != null && !id.equals(mNowPlayingId)) {
                 // a new piece: its title fades in where the one before was, running on from where it was (see TickerView)
                 mNowPlayingId = id;
-                String title = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.toVideo(getContext(), id).title;
+                // only its title (the whole card looked for its file and picture on the disk: on the screen's thread, at each piece)
+                com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.init(getContext());
+                String title = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.titleFor(getContext(), id);
                 mNowPlaying.setTitle("▶  " + (title != null ? title : ""));
             }
             // (between two pieces the title stays: the next one takes its place)

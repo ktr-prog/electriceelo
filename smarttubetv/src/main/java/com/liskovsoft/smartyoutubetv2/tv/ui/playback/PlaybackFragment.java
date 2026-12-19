@@ -769,6 +769,23 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mBackgroundManager != null) {
             mBackgroundManager.uncoverSurface();
         }
+        // Electric Eel (Oma & Opa): its sound fades in (0.6 s) as the start screen's fades out, as into the search: nothing cut
+        if (mPlayer != null) {
+            final com.google.android.exoplayer2.SimpleExoPlayer p = mPlayer;
+            final float target = p.getVolume();
+            final long t0 = android.os.SystemClock.uptimeMillis();
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            p.setVolume(0f);
+            h.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (mPlayer != p) return;
+                    float k = Math.min(1f, (android.os.SystemClock.uptimeMillis() - t0) / 600f);
+                    p.setVolume(target * k * k);
+                    if (k < 1f) h.postDelayed(this, 30);
+                }
+            });
+        }
     }
 
     /**

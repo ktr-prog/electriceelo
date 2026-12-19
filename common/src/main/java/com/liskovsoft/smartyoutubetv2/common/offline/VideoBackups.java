@@ -451,6 +451,7 @@ public final class VideoBackups {
     public static final class Status {
         @Nullable public String title;      // the video being saved, null when none
         @Nullable public String lastError;
+        public long freeBytes;              // room left on the TV
         public String step = "";            // "Bild", "Ton", "Zusammenfügen"
         public long done, total;            // bytes of the step
         public int waiting;                 // videos still to be saved after this one
@@ -474,6 +475,10 @@ public final class VideoBackups {
         List<String> q = queue();
         st.waiting = Math.max(0, q.size() - (id != null ? 1 : 0));
         st.paused = sStreaming;
+        try {
+            st.freeBytes = free(dir(sContext));
+        } catch (Exception ignored) {
+        }
         st.lastError = sLastError;
         if (id != null) {
             st.title = titleFor(context, id);
@@ -597,6 +602,12 @@ public final class VideoBackups {
                 // without a line (bad internet in the country): waited for, not counted as a failed try (4 of them gave a video up)
                 if (!OmaOpaSetup.isOnline(sContext)) {
                     Thread.sleep(30_000);
+                    continue;
+                }
+                // a video playing (loading): nothing asked of the network meanwhile (fetching the links took the line from the
+                // video starting); the download waits for it anyway
+                if (sStreaming) {
+                    Thread.sleep(2_000);
                     continue;
                 }
                 int r = save(next);

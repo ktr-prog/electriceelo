@@ -1891,6 +1891,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         // Electric Eel (Oma & Opa): Home has its first three rows only (more aren't looked at): no more loaded once they're shown
         int[] homeShown = {0};
+        List<VideoGroup> homeOthers = new ArrayList<>();      // rows not about music: only if there aren't 3 that are
         Disposable[] self = {null};
         Disposable updateAction = HiddenVideoResolver.resolveGroups(getContext(), VideoCategoryManager.instance(getContext()).resolveGroups(groups), section)
                 // The rows that lost their videos to Hide content get the next ones before they're shown. Not the hidden ones: they're
@@ -1923,8 +1924,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                     }
                                 }
                                 if (any) {
-                                    // kept for the next time
-                                    com.liskovsoft.smartyoutubetv2.common.offline.HomeCache.save(getContext(), freshRows);
+                                    // kept for the next time: the music rows first (3 are kept)
+                                    List<VideoGroup> keep = new ArrayList<>();
+                                    for (VideoGroup g : freshRows) if (isMusicRow(g)) keep.add(g);
+                                    for (VideoGroup g : freshRows) if (!isMusicRow(g)) keep.add(g);
+                                    com.liskovsoft.smartyoutubetv2.common.offline.HomeCache.save(getContext(), keep);
                                 }
                                 if (showingCache[0]) {
                                     // the kept rows stay as they are while they're looked at (no jumping, no reload under the
@@ -1943,6 +1947,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
                                 if (section.getId() == MediaGroup.TYPE_HOME) {
                                     if (homeShown[0] >= HOME_ROWS) {
+                                        continue;
+                                    }
+                                    // Electric Eel (Oma & Opa): Start shows 3 rows about music; the others only to fill up (at the end)
+                                    if (!isMusicRow(videoGroup)) {
+                                        if (homeOthers.size() < HOME_ROWS) homeOthers.add(videoGroup);
                                         continue;
                                     }
                                     homeShown[0]++;
@@ -1967,7 +1976,17 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                             if (showCacheNow[0] != null) showCacheNow[0].run();
                             handleLoadError(error);
                         }, () -> {
-                            if (section.getId() == MediaGroup.TYPE_HOME) mHomeInFlight = false;
+                            if (section.getId() == MediaGroup.TYPE_HOME) {
+                                mHomeInFlight = false;
+                                // fewer than 3 about music: filled up with the others
+                                for (VideoGroup g : homeOthers) {
+                                    if (homeShown[0] >= HOME_ROWS || getView() == null) break;
+                                    homeShown[0]++;
+                                    getView().updateSection(g);
+                                    mBrowseProcessor.process(g);
+                                    continueGroupIfNeeded(g, false);
+                                }
+                            }
                             if (showCacheNow[0] != null) showCacheNow[0].run();
                             handleLoadError(null);
                         });
@@ -1977,6 +1996,18 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private static final int HOME_ROWS = 3;
+
+    private static final String[] MUSIC_WORDS = {"musik", "music", "mix", "song", "hit", "chart", "playlist", "album", "künstler",
+            "artist", "konzert", "concert", "radio", "schlager", "karaoke", "dance", "tanz", "volksmusik", "oldies", "rock", "pop"};
+
+    /** a row about music (by its title) */
+    private static boolean isMusicRow(VideoGroup g) {
+        String t = g != null ? g.getTitle() : null;
+        if (t == null) return false;
+        t = t.toLowerCase(java.util.Locale.ROOT);
+        for (String w : MUSIC_WORDS) if (t.contains(w)) return true;
+        return false;
+    }
 
     /**
      * @param isTopRowPending the top row of the load isn't made yet

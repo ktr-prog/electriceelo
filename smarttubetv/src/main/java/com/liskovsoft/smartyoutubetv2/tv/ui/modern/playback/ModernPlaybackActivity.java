@@ -14,13 +14,11 @@ public class ModernPlaybackActivity extends PlaybackActivity {
     @Override
     public void onCreate(android.os.Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        com.liskovsoft.smartyoutubetv2.tv.ui.common.ScreenHandoff.showOn(this);
     }
 
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
-        com.liskovsoft.smartyoutubetv2.tv.ui.common.ScreenHandoff.showOn(this);
     }
 
     @Override

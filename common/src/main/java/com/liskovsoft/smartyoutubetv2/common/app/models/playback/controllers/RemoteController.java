@@ -419,7 +419,8 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 newVideo.remotePlaylistId = command.getPlaylistId();
                 newVideo.playlistIndex = command.getPlaylistIndex();
                 newVideo.isRemote = true;
-                mNewVideoPositionMs = command.getCurrentTimeMs();
+                // Electric Eel (Oma & Opa): a video sent to the TV starts from its beginning (not where the phone was)
+                mNewVideoPositionMs = 0;
                 openNewVideo(newVideo);
                 break;
             case Command.TYPE_SUBTITLES:

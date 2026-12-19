@@ -258,34 +258,18 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     /** silent and still (no next piece, no fade): the screen goes, its picture stays as it was till then (see stop) */
     private boolean mQuiet;
 
-    /** a video opens: the piece plays on under the player fading in, its sound out in 0.3 s; stop (onStop) releases it at once */
+    /**
+     * a video opens: exactly as into the search (the liked way): the piece plays on, sound and all, under the player fading in; once
+     * this screen is hidden its sound fades out over 1.2 s while the video's fades in (see stop, PlaybackFragment)
+     */
     public void handOffToPlayer() {
         if (mFull) {
             mFull = false;
             mOnFullEnd = null;
             if (mView != null) mView.setKeepScreenOn(false);
         }
-        mQuiet = true;
-        MusicBed.want(mActivity, "browse", false);
-        mUi.removeCallbacksAndMessages(null);
-        ++mGen;
-        MediaPlayer p = mPlayer;
-        if (p == null) return;
-        long t0 = SystemClock.uptimeMillis();
-        float from = mVolumeNow;
-        Handler h = new Handler(Looper.getMainLooper());
-        h.post(new Runnable() {
-            @Override
-            public void run() {
-                if (p != mPlayer) return;           // released meanwhile
-                float k = 1f - Math.min(1f, (SystemClock.uptimeMillis() - t0) / 300f);
-                try {
-                    p.setVolume(from * k, from * k);
-                } catch (Exception ignored) {
-                }
-                if (k > 0f) h.postDelayed(this, 30);
-            }
-        });
+        sGentle = true;
+        quiet();
     }
     private float mVolumeNow;
 

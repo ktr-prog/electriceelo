@@ -34,9 +34,7 @@ public final class ScreenHandoff {
     private static final Handler sUi = new Handler(Looper.getMainLooper());
     private static final Runnable FADE = ScreenHandoff::fadeOut;
 
-    static {
-        ViewManager.sBeforePlayer = ScreenHandoff::capture;
-    }
+    // (not used: a video opens at once, no picture first; kept for reference)
 
     private ScreenHandoff() {
     }

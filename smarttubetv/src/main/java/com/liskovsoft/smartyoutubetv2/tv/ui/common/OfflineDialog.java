@@ -54,7 +54,8 @@ public final class OfflineDialog {
     private static String describe(VideoBackups.Status st) {
         StringBuilder sb = new StringBuilder();
         sb.append("Gespeichert: ").append(st.savedCount).append(st.savedCount == 1 ? " Video" : " Videos")
-                .append(" · ").append(gb(st.savedBytes)).append("\n\n");
+                .append(" · ").append(gb(st.savedBytes)).append("\n");
+        sb.append("Frei: ").append(gb(st.freeBytes)).append("\n\n");
         if (st.title != null) {
             sb.append("Jetzt: ").append(st.title);
             // which part: picture and sound come one after the other, then they're put together

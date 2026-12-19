@@ -228,8 +228,10 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         }
         final boolean[] anyResult = {!offline.isEmpty()};
 
-        mLoadAction = HiddenVideoResolver.resolveGroups(getContext(), contentService.getSearchObserve(searchText,
-                mUploadDateOptions | mDurationOptions | mTypeOptions | mFeatureOptions | mSortingOptions), null)
+        // Electric Eel (Oma & Opa): the results as they come (not after the hidden-video lookups for each of them: they waited)
+        mLoadAction = contentService.getSearchObserve(searchText,
+                mUploadDateOptions | mDurationOptions | mTypeOptions | mFeatureOptions | mSortingOptions)
+                .observeOn(io.reactivex.android.schedulers.AndroidSchedulers.mainThread())
                 .subscribe(
                         mediaGroups -> {
                             Log.d(TAG, "Receiving results for '%s'", searchText);

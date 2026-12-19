@@ -688,7 +688,9 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
                 mNowPlaying.setVisibility(View.VISIBLE);
             } else {
                 mNowPlayingId = null;
-                mNowPlaying.setVisibility(View.GONE);
+                // between two pieces its place is kept (the group doesn't move); nothing saved at all: gone
+                mNowPlaying.setVisibility(com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.all(getContext()).isEmpty()
+                        ? View.GONE : View.INVISIBLE);
             }
             mHandler.postDelayed(this, 1000);
         }
@@ -703,11 +705,13 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             return;
         }
         mHandler.removeCallbacks(mNowPlayingTick);
-        if (mNowPlaying != null && mNowPlaying.getParent() == logo.getParent()) {
+        if (mNowPlaying != null && mNowPlaying.getParent() != null) {
             mHandler.post(mNowPlayingTick);
             return;
         }
-        ViewGroup bar = (ViewGroup) logo.getParent();
+        // in the group of the search box (see modern_top_bar): centered with it, moved with it
+        ViewGroup bar = mTopBar != null && mTopBar.findViewById(R.id.modern_top_bar_search_group) instanceof ViewGroup
+                ? (ViewGroup) mTopBar.findViewById(R.id.modern_top_bar_search_group) : (ViewGroup) logo.getParent();
         android.widget.TextView tv = new android.widget.TextView(getContext());
         float dp = getResources().getDisplayMetrics().density;
         tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
@@ -718,7 +722,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         tv.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
         tv.setMarqueeRepeatLimit(-1);
         tv.setSelected(true);
-        tv.setMaxWidth((int) (360 * dp));
+        tv.setGravity(android.view.Gravity.CENTER_VERTICAL);
         tv.setPadding((int) (14 * dp), (int) (6 * dp), (int) (14 * dp), (int) (6 * dp));
         tv.setFocusable(true);
         tv.setVisibility(View.GONE);
@@ -743,7 +747,11 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             video.pendingPosMs = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentPositionMs();
             com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(getContext()).openVideo(video);
         });
-        bar.addView(tv);
+        // a fixed width: the group stays where it is whatever the title (a long one scrolls)
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams((int) (300 * dp),
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.setMarginStart(getResources().getDimensionPixelSize(R.dimen.modern_search_box_gap));
+        bar.addView(tv, lp);
         mNowPlaying = tv;
         mHandler.post(mNowPlayingTick);
     }

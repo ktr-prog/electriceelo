@@ -1815,18 +1815,14 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                         freshRows.add(g);
                                     }
                                 }
-                                if (any && showingCache[0]) {
-                                    // new ones came: the kept rows go
-                                    showingCache[0] = false;
-                                    VideoGroup clear = VideoGroup.from(section);
-                                    clear.setAction(VideoGroup.ACTION_REPLACE);
-                                    getView().updateSection(clear);
-                                }
                                 if (any) {
+                                    // kept for the next time
                                     com.liskovsoft.smartyoutubetv2.common.offline.HomeCache.save(getContext(), freshRows);
                                 }
                                 if (showingCache[0]) {
-                                    return;     // nothing new in this answer: the kept rows stay
+                                    // the kept rows stay as they are while they're looked at (no jumping, no reload under the
+                                    // focus): the new ones are shown the next time Home opens
+                                    return;
                                 }
                             }
 
@@ -2568,7 +2564,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
-        if (getView().isEmpty() || error != null) {
+        // Electric Eel (Oma & Opa): what's shown stays (e.g. Home kept from before); an error is no reason to put a page over it
+        if (getView().isEmpty()) {
             ErrorFragmentData errorFragmentData;
             // A source that gave nothing (see RxHelper#NULL_RESULT): empty, or its request failed, which says why and the server's host
             // (e.g. "HTTP 429 (www.youtube.com)"), shown with the content's message

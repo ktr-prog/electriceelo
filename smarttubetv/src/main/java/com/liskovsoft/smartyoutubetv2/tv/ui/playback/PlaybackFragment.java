@@ -1432,6 +1432,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     public void setVideo(Video video) {
         mExoPlayerController.setVideo(video);
 
+        // Electric Eel (Oma & Opa): the title as the player knows it (from the video's details) kept in the History too
+        if (video != null) {
+            com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.update(getContext(), video.videoId, video.getTitle(), video.author);
+        }
+
         if (mPlayerGlue != null && video != null) {
             // Preserve player formatting. A title held (see #holdTitle) stays.
             mPlayerGlue.setTitle(mHeldTitle != null ? mHeldTitle : getVideoTitle(video));

@@ -9,8 +9,10 @@
         android:id="@+id/modern_top_bar_search_group"
         android:layout_width="wrap_content"
         android:layout_height="@dimen/modern_search_box_height"
-        android:layout_marginStart="@dimen/modern_content_left"
+        android:layout_gravity="center_horizontal"
         android:orientation="horizontal">
+        <!-- Electric Eel (Oma & Opa): download button, search box and the title of the piece behind (added in code): one group, in the
+             middle at the top, moved together -->
 
         <!-- Also on the channel screen, on the same pixels (see modern_channel) -->
         <include layout="@layout/modern_search_box" />

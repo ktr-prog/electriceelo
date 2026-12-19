@@ -187,7 +187,7 @@ public final class LocalHistory {
                 }
                 entry.put("id", video.videoId);
                 String title = video.getTitle();
-                if (!TextUtils.isEmpty(title)) entry.put("t", title);
+                if (!TextUtils.isEmpty(title) && !"Video".equals(title)) entry.put("t", title);
                 if (!TextUtils.isEmpty(video.author)) entry.put("a", video.author);
                 if (!TextUtils.isEmpty(video.cardImageUrl) && video.cardImageUrl.startsWith("http")) entry.put("img", video.cardImageUrl);
                 if (!TextUtils.isEmpty(video.channelId)) entry.put("ch", video.channelId);
@@ -195,7 +195,7 @@ public final class LocalHistory {
                 JSONArray result = new JSONArray();
                 result.put(entry);
                 for (int i = 0; i < list.length(); i++) result.put(list.get(i));
-                prefs(context).edit().putString("list", result.toString()).apply();
+                prefs(context).edit().putString("list", result.toString()).commit();
             } catch (Exception ignored) {
             }
         }
@@ -213,9 +213,9 @@ public final class LocalHistory {
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject o = list.optJSONObject(i);
                     if (o != null && videoId.equals(o.optString("id"))) {
-                        if (!TextUtils.isEmpty(title) && TextUtils.isEmpty(o.optString("t", null))) o.put("t", title);
-                        if (!TextUtils.isEmpty(author) && TextUtils.isEmpty(o.optString("a", null))) o.put("a", author);
-                        prefs(context).edit().putString("list", list.toString()).apply();
+                        if (!TextUtils.isEmpty(title) && !"Video".equals(title)) o.put("t", title);
+                        if (!TextUtils.isEmpty(author)) o.put("a", author);
+                        prefs(context).edit().putString("list", list.toString()).commit();
                         return;
                     }
                 }
@@ -224,9 +224,65 @@ public final class LocalHistory {
         }
     }
 
+    private static volatile boolean sFixing;
+
+    /**
+     * Lines without a title (opened by a link or a cast, the player's answer without one): the title from YouTube (oEmbed, when there's a
+     * line), kept, then the History shown again
+     */
+    private static void fixTitles(Context context) {
+        if (sFixing) return;
+        sFixing = true;
+        Context app = context.getApplicationContext();
+        new Thread(() -> {
+            boolean changed = false;
+            try {
+                JSONArray list;
+                synchronized (LOCK) {
+                    list = new JSONArray(prefs(app).getString("list", "[]"));
+                }
+                for (int i = 0; i < list.length() && i < 100; i++) {
+                    JSONObject o = list.optJSONObject(i);
+                    if (o == null || !TextUtils.isEmpty(o.optString("t", null))) continue;
+                    String id = o.optString("id");
+                    try {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                                "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D" + id).openConnection();
+                        c.setConnectTimeout(8_000);
+                        c.setReadTimeout(8_000);
+                        if (c.getResponseCode() != 200) continue;
+                        StringBuilder sb = new StringBuilder();
+                        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                            String line;
+                            while ((line = r.readLine()) != null) sb.append(line);
+                        }
+                        JSONObject j = new JSONObject(sb.toString());
+                        update(app, id, j.optString("title", null), j.optString("author_name", null));
+                        changed = true;
+                    } catch (Exception e) {
+                        android.util.Log.w(TAG, "title of " + id + ": " + e);
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                sFixing = false;
+            }
+            if (changed) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    try {
+                        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.instance(app)
+                                .refreshIfShown(com.liskovsoft.mediaserviceinterfaces.data.MediaGroup.TYPE_HISTORY);
+                    } catch (Throwable ignored) {
+                    }
+                });
+            }
+        }, "history-titles").start();
+    }
+
     public static List<Video> videos(Context context) {
         List<Video> result = new ArrayList<>();
         restoreOnce(context);
+        boolean missing = false;
         JSONArray list;
         synchronized (LOCK) {
             try {
@@ -254,10 +310,12 @@ public final class LocalHistory {
             if (TextUtils.isEmpty(v.title) || "Video".equals(v.title)) {
                 String t = o.optString("t", null);
                 if (!TextUtils.isEmpty(t)) v.title = t;
+                else missing = true;
             }
             v.channelId = o.optString("ch", null);
             result.add(v);
         }
+        if (missing) fixTitles(context);
         return result;
     }
 
@@ -271,7 +329,7 @@ public final class LocalHistory {
                     JSONObject o = list.optJSONObject(i);
                     if (o != null && !videoId.equals(o.optString("id"))) result.put(o);
                 }
-                prefs(context).edit().putString("list", result.toString()).apply();
+                prefs(context).edit().putString("list", result.toString()).commit();
             } catch (Exception ignored) {
             }
         }

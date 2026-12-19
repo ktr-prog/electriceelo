@@ -24,13 +24,17 @@ public class CategoryEmptyError implements ErrorFragmentData {
         return mError;
     }
 
+    // Electric Eel (Oma & Opa): never "sign in" or "can't load content": a calm note, and it's loaded again (see BrowsePresenter)
     @Override
     public void onAction() {
-        YTSignInPresenter.instance(mContext).start();
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.instance(mContext).refresh(false);
     }
 
     @Override
     public String getMessage() {
+        if (mContext != null) {
+            return "Hier kommt gleich etwas …\nEs wird von selbst nochmal geladen.";
+        }
         String result = mContext.getString(R.string.msg_cant_load_content);
 
         // Its request failed: why, and the server's host, e.g. "HTTP 429 (www.youtube.com)" (see ErrorMessages#describe), after the
@@ -59,6 +63,6 @@ public class CategoryEmptyError implements ErrorFragmentData {
 
     @Override
     public String getActionText() {
-        return mError != null && Helpers.startsWith(mError.getMessage(), "AuthError") ? mContext.getString(R.string.action_signin) : null;
+        return "Jetzt nochmal laden";
     }
 }

@@ -11,18 +11,19 @@ public class SignInError implements ErrorFragmentData {
         mContext = context;
     }
 
+    // Electric Eel (Oma & Opa): never "sign in" or "can't load content": a calm note, and it's loaded again (see BrowsePresenter)
     @Override
     public void onAction() {
-        YTSignInPresenter.instance(mContext).start();
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.instance(mContext).refresh(false);
     }
 
     @Override
     public String getMessage() {
-        return mContext.getString(R.string.library_signin_to_show_more);
+        return "Hier kommt gleich etwas …\nEs wird von selbst nochmal geladen.";
     }
 
     @Override
     public String getActionText() {
-        return mContext.getString(R.string.action_signin);
+        return "Jetzt nochmal laden";
     }
 }

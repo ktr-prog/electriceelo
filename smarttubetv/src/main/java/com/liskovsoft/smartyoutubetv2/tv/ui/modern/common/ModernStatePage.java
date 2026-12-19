@@ -156,25 +156,32 @@ public final class ModernStatePage {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         tp.topMargin = (int) (20 * d);
         box.addView(title, tp);
+        if (!data.connected()) {
+            // "Mit dem Handy verbinden" / "oder Code" / the code / "und die Party kann beginnen"
+            box.addView(line(context, d, "oder Code", 22, 0xCCFFFFFF), lineParams(d, 10));
+        }
         box.addView(actions, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!data.connected()) {
+            box.addView(line(context, d, "und die Party kann beginnen", 24, 0xFFFFFFFF), lineParams(d, 18));
+        }
 
         if (!data.connected()) {
             TextView code = new TextView(context);
             code.setText(data.code());
             code.setTextColor(0xFFFFFFFF);
-            code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 64);
+            code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 40);
             code.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             code.setLetterSpacing(0.12f);
             code.setGravity(android.view.Gravity.CENTER);
             code.setShadowLayer(16 * d, 0, 0, 0xAA000000);
             code.setBackground(focusPill(d));
-            code.setPadding((int) (36 * d), (int) (12 * d), (int) (36 * d), (int) (12 * d));
+            code.setPadding((int) (26 * d), (int) (8 * d), (int) (26 * d), (int) (8 * d));
             code.setFocusable(true);
             code.setOnClickListener(v -> data.onAction());   // OK: a new code
             android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
-            cp.topMargin = (int) (24 * d);
+            cp.topMargin = (int) (10 * d);
             actions.addView(code, cp);
         } else if (data.device() != null) {
             TextView device = new TextView(context);
@@ -196,6 +203,24 @@ public final class ModernStatePage {
             actions.addView(title, 0, tp);
         }
         return page;
+    }
+
+    private static TextView line(Context context, float d, String text, int sp, int color) {
+        TextView t = new TextView(context);
+        t.setText(text);
+        t.setTextColor(color);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setShadowLayer(12 * d, 0, 0, 0xAA000000);
+        return t;
+    }
+
+    private static android.widget.LinearLayout.LayoutParams lineParams(float d, int topDp) {
+        android.widget.LinearLayout.LayoutParams p = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = (int) (topDp * d);
+        return p;
     }
 
     /** a soft pill, lit brighter (with a thin white ring) while it has the focus */

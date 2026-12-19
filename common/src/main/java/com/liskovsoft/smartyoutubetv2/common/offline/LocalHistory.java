@@ -46,6 +46,7 @@ public final class LocalHistory {
     /** at the app's start: the History read back from outside, if the app was installed anew (before the plays order anything) */
     public static void init(Context context) {
         restoreOnce(context.getApplicationContext());
+        fixTitles(context);                 // lines still without a title: from YouTube
     }
 
     /** once: the app's own History empty (installed anew)? It's read back from the files outside */
@@ -207,6 +208,8 @@ public final class LocalHistory {
             return;
         }
         persist(context);
+        // a saved video gets it too (its card, its piece's title, its file's name)
+        VideoBackups.restore(context, videoId, 0, "Video".equals(title) ? null : title, author);
         synchronized (LOCK) {
             try {
                 JSONArray list = new JSONArray(prefs(context).getString("list", "[]"));

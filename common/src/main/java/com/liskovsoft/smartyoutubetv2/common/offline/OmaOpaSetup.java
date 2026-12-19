@@ -25,6 +25,7 @@ public final class OmaOpaSetup {
 
     public static void apply(Context context) {
         LocalHistory.init(context);
+        VideoBackups.fixTitles(context);        // saved videos without a title (file name or YouTube)
         SharedPreferences p = context.getSharedPreferences("video_backups", Context.MODE_PRIVATE);
         if (!p.getBoolean("setup_v1", false)) {
             try {

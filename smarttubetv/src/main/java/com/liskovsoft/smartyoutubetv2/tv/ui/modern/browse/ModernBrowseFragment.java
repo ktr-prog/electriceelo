@@ -679,18 +679,23 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
             if (id != null) {
                 if (!id.equals(mNowPlayingId)) {
-                    // set once per piece: a text set again starts its scrolling over
+                    // a new piece: its title fades in (the one before faded out); set once, a text set again starts its scrolling over
                     mNowPlayingId = id;
                     String title = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.toVideo(getContext(), id).title;
-                    mNowPlaying.setText("▶  " + (title != null ? title : "Video"));
+                    mNowPlaying.animate().cancel();
+                    mNowPlaying.setAlpha(0f);
+                    mNowPlaying.setText("▶  " + (title != null ? title : ""));
                     mNowPlaying.setSelected(true);
+                    mNowPlaying.setVisibility(View.VISIBLE);
+                    mNowPlaying.animate().alpha(1f).setDuration(900).start();
                 }
-                mNowPlaying.setVisibility(View.VISIBLE);
-            } else {
+            } else if (mNowPlayingId != null) {
+                // the piece ended: its title fades out
                 mNowPlayingId = null;
-                // between two pieces its place is kept (the group doesn't move); nothing saved at all: gone
-                mNowPlaying.setVisibility(com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.all(getContext()).isEmpty()
-                        ? View.GONE : View.INVISIBLE);
+                mNowPlaying.animate().cancel();
+                mNowPlaying.animate().alpha(0f).setDuration(900)
+                        .withEndAction(() -> { if (mNowPlayingId == null && mNowPlaying != null) mNowPlaying.setVisibility(View.INVISIBLE); })
+                        .start();
             }
             mHandler.postDelayed(this, 1000);
         }
@@ -709,9 +714,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             mHandler.post(mNowPlayingTick);
             return;
         }
-        // in the group of the search box (see modern_top_bar): centered with it, moved with it
-        ViewGroup bar = mTopBar != null && mTopBar.findViewById(R.id.modern_top_bar_search_group) instanceof ViewGroup
-                ? (ViewGroup) mTopBar.findViewById(R.id.modern_top_bar_search_group) : (ViewGroup) logo.getParent();
+        // top right, where the logo was (the search box and the download button are in the middle)
+        ViewGroup bar = (ViewGroup) logo.getParent();
         android.widget.TextView tv = new android.widget.TextView(getContext());
         float dp = getResources().getDisplayMetrics().density;
         tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
@@ -722,21 +726,19 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         tv.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
         tv.setMarqueeRepeatLimit(-1);
         tv.setSelected(true);
-        tv.setGravity(android.view.Gravity.CENTER_VERTICAL);
         tv.setPadding((int) (14 * dp), (int) (6 * dp), (int) (14 * dp), (int) (6 * dp));
         tv.setFocusable(true);
         tv.setVisibility(View.GONE);
-        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
-        normal.setCornerRadius(20 * dp);
-        normal.setColor(0x33FFFFFF);
+        // no bubble: plain text with a shadow; lit only while the remote is on it
+        tv.setShadowLayer(8 * dp, 0, 0, 0xCC000000);
         android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
         focused.setCornerRadius(20 * dp);
-        focused.setColor(0xFFFFFFFF);
+        focused.setColor(0x40FFFFFF);
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[] {android.R.attr.state_focused}, focused);
-        bg.addState(new int[] {}, normal);
+        bg.addState(new int[] {}, new android.graphics.drawable.ColorDrawable(0));
         tv.setBackground(bg);
-        tv.setOnFocusChangeListener((v, has) -> tv.setTextColor(has ? 0xFF000000 : 0xFFFFFFFF));
+        tv.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
         tv.setOnClickListener(v -> {
             String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
             if (id == null || getContext() == null) {
@@ -747,11 +749,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             video.pendingPosMs = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentPositionMs();
             com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(getContext()).openVideo(video);
         });
-        // a fixed width: the group stays where it is whatever the title (a long one scrolls)
-        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams((int) (300 * dp),
-                ViewGroup.LayoutParams.MATCH_PARENT);
-        lp.setMarginStart(getResources().getDimensionPixelSize(R.dimen.modern_search_box_gap));
-        bar.addView(tv, lp);
+        // a fixed width (a long title scrolls)
+        bar.addView(tv, new android.widget.LinearLayout.LayoutParams((int) (340 * dp), ViewGroup.LayoutParams.WRAP_CONTENT));
         mNowPlaying = tv;
         mHandler.post(mNowPlayingTick);
     }

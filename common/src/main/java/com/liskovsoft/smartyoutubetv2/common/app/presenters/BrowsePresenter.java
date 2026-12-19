@@ -452,6 +452,16 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
     }
 
+    /**
+     * Electric Eel (Oma & Opa): instead of a page with a message ("sign in", "can't load content"): nothing; the content shows when it
+     * comes (the section is loaded again by itself)
+     */
+    private void showNothing() {
+        if (getView() != null) {
+            getView().showProgressBar(false);
+        }
+    }
+
     /** the section is loaded again, if it's the one shown (e.g. the offline page once titles were found) */
     public void refreshIfShown(int sectionId) {
         if (getView() != null && mCurrentSection != null && mCurrentSection.getId() == sectionId) {
@@ -785,6 +795,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
      * Channels with the uploads beside the channels (not its old look, a grid of the channels): the uploads of the channel shown.
      */
     public boolean hasKindToggle(int sectionId) {
+        if (sectionId == MediaGroup.TYPE_HISTORY) {
+            return false;       // Electric Eel (Oma & Opa): the History has no Videos/Shorts toggle
+        }
         switch (sectionId) {
             case MediaGroup.TYPE_WATCH_LATER:
             case MediaGroup.TYPE_SUBSCRIPTIONS:
@@ -2030,7 +2043,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                             // shorts, see toggleKind): its empty state takes their place, the channels stay (see mIsChannelContent).
                             // The view isn't empty, it has the channels: nothing else says so, and a next page can't be read.
                             if (mIsChannelContent && column == 1 && videoGroup.isEmpty() && mediaGroup.getNextPageKey() == null) {
-                                getView().showError(new CategoryEmptyError(getContext(), null));
+                                showNothing();
                                 return;
                             }
 
@@ -2168,7 +2181,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 updateLocalHistory();
             } else {
                 getView().showProgressBar(false);
-                getView().showError(new SignInError(getContext()));
+                showNothing();
             }
         }
     }
@@ -2555,10 +2568,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         if (getView().isEmpty() && mCurrentSection != null && mCurrentSection.getId() == MediaGroup.TYPE_HOME) {
             // nothing came and nothing kept from before: tried again by itself
-            getView().showError(new HomeComing(() -> {
-                mHomeRetries = 0;
-                refresh(false);
-            }));
+            showNothing();
             Utils.removeCallbacks(mHomeWatchdog);
             Utils.postDelayed(mHomeWatchdog, Math.min(30_000, 5_000L * (mHomeRetries + 1)));
             return;
@@ -2579,7 +2589,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 errorFragmentData = new SignInError(getContext());
             }
 
-            getView().showError(errorFragmentData);
+            showNothing();      // Electric Eel: no page with a message (it was errorFragmentData)
 
             if (mIsChannelContent) {
                 return;

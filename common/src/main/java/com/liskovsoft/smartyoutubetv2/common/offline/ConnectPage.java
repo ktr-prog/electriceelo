@@ -41,7 +41,29 @@ public final class ConnectPage implements ErrorFragmentData {
                     sCode = code;
                     refreshIfShown();
                 }, error -> {
+                    sCodeAction = null;
+                    retryLater();
+                }, () -> {
+                    sCodeAction = null;
+                    if (sCode == null) retryLater();
                 });
+        // no code after a while (no answer): asked again, until there's one
+        RETRY.removeCallbacks(mCheck);
+        RETRY.postDelayed(mCheck, 10_000);
+    }
+
+    private static final android.os.Handler RETRY = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable mCheck = () -> {
+        if (sCode == null && !isConnected()) {
+            if (sCodeAction != null) sCodeAction.dispose();
+            sCodeAction = null;
+            loadCode();
+        }
+    };
+
+    private void retryLater() {
+        RETRY.removeCallbacks(mCheck);
+        RETRY.postDelayed(mCheck, 5_000);
     }
 
     private void refreshIfShown() {
@@ -64,6 +86,9 @@ public final class ConnectPage implements ErrorFragmentData {
     }
 
     public String code() {
+        if (sCode == null && (sCodeAction == null || sCodeAction.isDisposed())) {
+            loadCode();     // not there yet: loaded by itself
+        }
         return sCode != null ? formatCode(sCode) : "…";
     }
 

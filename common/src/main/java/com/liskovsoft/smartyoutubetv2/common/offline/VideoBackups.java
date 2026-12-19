@@ -173,6 +173,19 @@ public final class VideoBackups {
         if (f != null) {
             //noinspection ResultOfMethodCallIgnored
             f.delete();
+            if (f.exists()) {
+                deleteByMediaStore(context, f);
+            }
+        }
+        // a part still being saved, or left from before
+        File[] parts = dir(context) != null ? dir(context).listFiles() : null;
+        if (parts != null) {
+            for (File p : parts) {
+                if (p.getName().startsWith(videoId)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    p.delete();
+                }
+            }
         }
         synchronized (VideoBackups.class) {
             saved(context).remove(videoId);
@@ -180,6 +193,46 @@ public final class VideoBackups {
         //noinspection ResultOfMethodCallIgnored
         thumbFile(context, videoId).delete();
         prefs().edit().remove("plays_" + videoId).remove("tries_" + videoId).apply();
+    }
+
+    /**
+     * A saved video not ours to delete any more (the app was installed anew: its files belong to the one before): deleted through
+     * Android's media list; where Android asks first (Android 11 and later), its own dialog asks once, and deletes it when allowed.
+     */
+    private static void deleteByMediaStore(Context context, File f) {
+        try {
+            android.content.ContentResolver resolver = context.getContentResolver();
+            android.net.Uri collection = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+            android.net.Uri uri = null;
+            try (android.database.Cursor c = resolver.query(collection, new String[] {android.provider.MediaStore.MediaColumns._ID},
+                    android.provider.MediaStore.MediaColumns.DATA + "=?", new String[] {f.getAbsolutePath()}, null)) {
+                if (c != null && c.moveToFirst()) {
+                    uri = android.content.ContentUris.withAppendedId(collection, c.getLong(0));
+                }
+            }
+            if (uri == null) {
+                Log.w(TAG, "delete: not in the media list: " + f);
+                return;
+            }
+            try {
+                resolver.delete(uri, null, null);
+            } catch (SecurityException e) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.app.Activity activity = com.liskovsoft.smartyoutubetv2.common.utils.Utils.findActivity(context);
+                    android.app.PendingIntent request = android.provider.MediaStore.createDeleteRequest(resolver,
+                            java.util.Collections.singletonList(uri));
+                    if (activity != null) {
+                        activity.startIntentSenderForResult(request.getIntentSender(), 4712, null, 0, 0, 0);
+                    } else {
+                        request.send();
+                    }
+                } else {
+                    throw e;
+                }
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "delete " + f + ": " + e);
+        }
     }
 
     private static volatile boolean sFixingTitles;

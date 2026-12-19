@@ -902,20 +902,20 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         }
         float d = getResources().getDisplayMetrics().density;
         android.widget.TextView badge = new android.widget.TextView(root.getContext());
-        badge.setText("Offline");
+        badge.setText("");          // the symbol only (a word "Offline" confused)
+        badge.setContentDescription("Offline");
         badge.setTextColor(0xFFFFFFFF);
         badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
         android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(root.getContext(), R.drawable.modern_ic_offline_download);
         if (icon != null) {
-            icon.setBounds(0, 0, (int) (18 * d), (int) (18 * d));
+            icon.setBounds(0, 0, (int) (22 * d), (int) (22 * d));
             badge.setCompoundDrawables(icon, null, null, null);
-            badge.setCompoundDrawablePadding((int) (6 * d));
         }
         android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
         pill.setColor(0x8C000000);
         pill.setCornerRadius(16 * d);
         badge.setBackground(pill);
-        badge.setPadding((int) (12 * d), (int) (5 * d), (int) (14 * d), (int) (5 * d));
+        badge.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), (int) (8 * d));
         badge.setGravity(android.view.Gravity.CENTER_VERTICAL);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START);

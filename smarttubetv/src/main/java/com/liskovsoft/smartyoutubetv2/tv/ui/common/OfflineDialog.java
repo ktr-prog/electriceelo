@@ -79,6 +79,17 @@ public final class OfflineDialog {
         } else {
             sb.append("Im WLAN nicht sichtbar (Dienst läuft nicht)\n");
         }
+        if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sOthers >= 0) {
+            // the self test: what a phone's search would get
+            sb.append("Selbsttest: eigene Suche empfangen ")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfHeard ? "✓" : "✗")
+                    .append(", beantwortet ")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfAnswered ? "✓" : "✗")
+                    .append(", andere Geräte im Netz: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sOthers).append("\n");
+            if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfTestNote != null) {
+                sb.append("Selbsttest-Problem: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfTestNote).append("\n");
+            }
+        }
         sb.append("Adresse im Netz: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.addresses())
                 .append(" (das Handy muss mit denselben ersten drei Zahlen anfangen)\n");
         if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem != null) {

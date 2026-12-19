@@ -669,6 +669,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
     }
 
     private android.widget.TextView mNowPlaying;
+    private String mNowPlayingId;
     private final Runnable mNowPlayingTick = new Runnable() {
         @Override
         public void run() {
@@ -676,11 +677,17 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
                 return;
             }
             String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
-            String title = id != null ? com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.title(getContext(), id) : null;
             if (id != null) {
-                mNowPlaying.setText("▶  " + (title != null ? title : "Video"));
+                if (!id.equals(mNowPlayingId)) {
+                    // set once per piece: a text set again starts its scrolling over
+                    mNowPlayingId = id;
+                    String title = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.toVideo(getContext(), id).title;
+                    mNowPlaying.setText("▶  " + (title != null ? title : "Video"));
+                    mNowPlaying.setSelected(true);
+                }
                 mNowPlaying.setVisibility(View.VISIBLE);
             } else {
+                mNowPlayingId = null;
                 mNowPlaying.setVisibility(View.GONE);
             }
             mHandler.postDelayed(this, 1000);
@@ -705,9 +712,13 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         float dp = getResources().getDisplayMetrics().density;
         tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
         tv.setTextColor(0xFFFFFFFF);
+        // the whole title runs through (too long for its place: it scrolls, again and again)
         tv.setSingleLine(true);
-        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tv.setMaxWidth((int) (320 * dp));
+        tv.setHorizontallyScrolling(true);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        tv.setMarqueeRepeatLimit(-1);
+        tv.setSelected(true);
+        tv.setMaxWidth((int) (360 * dp));
         tv.setPadding((int) (14 * dp), (int) (6 * dp), (int) (14 * dp), (int) (6 * dp));
         tv.setFocusable(true);
         tv.setVisibility(View.GONE);

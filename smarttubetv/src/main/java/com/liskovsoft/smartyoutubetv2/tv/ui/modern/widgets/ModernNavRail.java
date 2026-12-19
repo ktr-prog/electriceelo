@@ -166,11 +166,13 @@ public class ModernNavRail extends FrameLayout {
         mList = new LinearLayout(context);
         mList.setOrientation(LinearLayout.VERTICAL);
         mList.setPadding(itemX, 0, itemX, 0);
-        mScroll.addView(mList, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        // Electric Eel (Oma & Opa): no account entry; the few entries in the middle of the screen's height (the same spacing)
+        mList.setGravity(Gravity.CENTER_VERTICAL);
+        mScroll.setFillViewport(true);
+        mScroll.addView(mList, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         LayoutParams scrollParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
-        scrollParams.topMargin = res.getDimensionPixelSize(R.dimen.modern_rail_first_item_y_expanded);
-        // One list, as the classic sidebar: Settings in its place, no separator, no Search (the top bar searches)
-        scrollParams.bottomMargin = res.getDimensionPixelSize(R.dimen.modern_rail_settings_bottom);
+        scrollParams.topMargin = 0;
+        scrollParams.bottomMargin = 0;
         addView(mScroll, scrollParams);
 
         setLayoutParams(new ViewGroup.LayoutParams(res.getDimensionPixelSize(R.dimen.modern_rail_width_expanded), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -222,7 +224,7 @@ public class ModernNavRail extends FrameLayout {
      * The account item can be hidden (top buttons setting).
      */
     public void setAccountVisible(boolean visible) {
-        mAccountItem.setVisibility(visible ? View.VISIBLE : View.GONE);
+        mAccountItem.setVisibility(View.GONE);      // Electric Eel (Oma & Opa): no "Sign in" 
     }
 
     private int firstVisibleIndex() {

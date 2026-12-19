@@ -169,6 +169,9 @@ public class DialServer {
             Thread notify = new Thread(this::runNotify, "DialNotify");
             notify.setDaemon(true);
             notify.start();
+            Thread selfTest = new Thread(this::runSelfTest, "DialSelfTest");
+            selfTest.setDaemon(true);
+            selfTest.start();
 
             byte[] buffer = new byte[2048];
             while (mRunning) {
@@ -177,6 +180,9 @@ public class DialServer {
                 String request = new String(packet.getData(), 0, packet.getLength(), "UTF-8");
                 if (!request.startsWith("M-SEARCH")) {
                     continue;
+                }
+                if (request.contains(SELF_TEST_HEADER)) {
+                    sSelfHeard = true;              // our own search came in over the network: the listening works
                 }
                 String st = getHeader(request, "ST");
                 if (st == null) {
@@ -197,6 +203,77 @@ public class DialServer {
             }
         } finally {
             closeQuietly(mSsdpSocket);
+        }
+    }
+
+    private static final String SELF_TEST_HEADER = "X-ELECTRICEEL-SELFTEST";
+    /** the self test (see runSelfTest): our own search heard by the listener; answered by us; other DIAL devices that answered */
+    public static volatile boolean sSelfHeard;
+    public static volatile boolean sSelfAnswered;
+    public static volatile int sOthers = -1;
+    public static volatile String sSelfTestNote;
+
+    /**
+     * As a phone would: a search for DIAL devices sent into each network of the device (the multicast group), from a socket of its own,
+     * the answers taken for 3 s. Heard by our own listener (port 1900) and answered: what a phone needs from us works on that network;
+     * then a phone that still doesn't list the TV doesn't get its search to it (the router). At the start and every 2 min.
+     */
+    private void runSelfTest() {
+        try {
+            Thread.sleep(3_000);
+            while (mRunning) {
+                sSelfHeard = false;
+                boolean answered = false;
+                java.util.Set<String> others = new java.util.HashSet<>();
+                java.util.Set<String> mine = new java.util.HashSet<>();
+                StringBuilder note = new StringBuilder();
+                for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    String ip = ipv4(ni);
+                    if (ip == null || !ni.isUp() || ni.isLoopback() || !ni.supportsMulticast()) continue;
+                    mine.add(ip);
+                    String msg = "M-SEARCH * HTTP/1.1\r\n" +
+                            "HOST: " + SSDP_ADDRESS + ":" + SSDP_PORT + "\r\n" +
+                            "MAN: \"ssdp:discover\"\r\n" +
+                            "MX: 1\r\n" +
+                            "ST: " + DIAL_ST + "\r\n" +
+                            SELF_TEST_HEADER + ": 1\r\n" +
+                            "\r\n";
+                    byte[] data = msg.getBytes("UTF-8");
+                    try (MulticastSocket socket = new MulticastSocket(0)) {
+                        socket.setNetworkInterface(ni);
+                        socket.setTimeToLive(2);
+                        socket.setLoopbackMode(false);      // false = loopback on (the API's double negative)
+                        socket.setSoTimeout(500);
+                        socket.send(new DatagramPacket(data, data.length, InetAddress.getByName(SSDP_ADDRESS), SSDP_PORT));
+                        long end = System.currentTimeMillis() + 3_000;
+                        byte[] buf = new byte[2048];
+                        while (System.currentTimeMillis() < end) {
+                            DatagramPacket in = new DatagramPacket(buf, buf.length);
+                            try {
+                                socket.receive(in);
+                            } catch (java.net.SocketTimeoutException e) {
+                                continue;
+                            }
+                            String answer = new String(in.getData(), 0, in.getLength(), "UTF-8");
+                            String from = in.getAddress().getHostAddress();
+                            if (answer.contains(mUdn)) {
+                                answered = true;
+                            } else {
+                                others.add(from);
+                            }
+                        }
+                    } catch (IOException e) {
+                        note.append(ni.getName()).append(": ").append(e.getMessage()).append("; ");
+                    }
+                }
+                others.removeAll(mine);
+                sSelfAnswered = answered;
+                sOthers = others.size();
+                sSelfTestNote = note.length() > 0 ? note.toString() : null;
+                Log.i(TAG, "self test: heard %s, answered %s, others %s %s", sSelfHeard, answered, others, note);
+                Thread.sleep(120_000);
+            }
+        } catch (InterruptedException | IOException | RuntimeException ignored) {
         }
     }
 

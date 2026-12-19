@@ -85,6 +85,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         if (granted && !sHadReadPermission) {
             sHadReadPermission = true;
             VideoBackups.rescan();
+            com.liskovsoft.smartyoutubetv2.common.offline.CoverStore.reset();
             // now the History kept outside and the saved videos' titles can be read (a new install asks first)
             com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.init(mActivity);
             VideoBackups.fixTitles(mActivity);

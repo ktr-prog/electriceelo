@@ -237,8 +237,22 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     @Override
+    /** the player was left (see PlaybackFragment): the next resume shows the Verbinden page */
+    public static volatile boolean sBackFromPlayer;
+
     public void onViewResumed() {
         super.onViewResumed();
+
+        // Electric Eel (Oma & Opa): back from a video, always the Verbinden page (not a page left empty meanwhile)
+        if ((sBackFromPlayer || com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted
+                == com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView.class) && getView() != null) {
+            sBackFromPlayer = false;
+            com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted = null;
+            int index = findSectionIndex(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID);
+            if (index != -1) {
+                getView().selectSection(index, false);
+            }
+        }
 
         if (mIsSearchPaused) {
             mIsSearchPaused = false;
@@ -481,6 +495,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     // Electric Eel (Oma & Opa): Home without an account comes now and then empty, or not at all; it's loaded again by itself (at 3 s,
     // 6 s, ... then every 20 s) until it has its videos, with a message that it's coming instead of "sign in"
     private int mHomeRetries;
+    /** the load of Home now (a kept row shown late belongs to it only, see updateVideoRows) */
+    private int mHomeLoadToken;
     // a load of Home still on its way (on a slow line that takes long: it's not cut off for that), since when
     private boolean mHomeInFlight;
     private long mHomeLoadStartMs;
@@ -1763,17 +1779,33 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         firstGroup.setAction(VideoGroup.ACTION_REPLACE);
         getView().updateSection(firstGroup);
 
-        // Electric Eel (Oma & Opa): Home as it was last time, at once (see HomeCache); replaced once this load brings new rows
+        // Electric Eel (Oma & Opa): Home as it was last time (see HomeCache): without a line at once; with one only when YouTube's rows
+        // are slow (2.5 s), so a quick load shows its own rows (with their next pages) and nothing is swapped under the eyes. Once
+        // shown, the kept rows stay; the new ones are kept for the next time.
         boolean[] showingCache = {false};
         List<VideoGroup> freshRows = new ArrayList<>();
+        Runnable[] showCacheNow = {null};
         if (section.getId() == MediaGroup.TYPE_HOME && groups != null) {
+            int token = ++mHomeLoadToken;
             List<VideoGroup> cached = com.liskovsoft.smartyoutubetv2.common.offline.HomeCache.load(getContext(), section);
-            for (VideoGroup row : cached) {
-                getView().updateSection(row);
-            }
             if (!cached.isEmpty()) {
-                showingCache[0] = true;
-                getView().showProgressBar(false);
+                Runnable showCache = () -> {
+                    if (token != mHomeLoadToken || getView() == null || !freshRows.isEmpty() || showingCache[0]
+                            || mCurrentSection == null || mCurrentSection.getId() != MediaGroup.TYPE_HOME) {
+                        return;
+                    }
+                    showingCache[0] = true;
+                    for (VideoGroup row : cached) {
+                        getView().updateSection(row);
+                    }
+                    getView().showProgressBar(false);
+                };
+                showCacheNow[0] = showCache;
+                if (!com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isOnline(getContext())) {
+                    showCache.run();
+                } else {
+                    Utils.postDelayed(showCache, 2_500);
+                }
             }
         }
 
@@ -1858,9 +1890,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                         error -> {
                             Log.e(TAG, "updateRowsHeader error: %s", error.getMessage());
                             if (section.getId() == MediaGroup.TYPE_HOME) mHomeInFlight = false;
+                            // nothing came: the kept rows at once (not after the 2.5 s)
+                            if (showCacheNow[0] != null) showCacheNow[0].run();
                             handleLoadError(error);
                         }, () -> {
                             if (section.getId() == MediaGroup.TYPE_HOME) mHomeInFlight = false;
+                            if (showCacheNow[0] != null) showCacheNow[0].run();
                             handleLoadError(null);
                         });
 

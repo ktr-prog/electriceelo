@@ -286,11 +286,18 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
 
         mIsFragmentCreated = false;
         updateTopBar();
+
+        // the title of the piece behind: looked at each second while this screen is shown only
+        if (mNowPlaying != null) {
+            mHandler.removeCallbacks(mNowPlayingTick);
+            mHandler.post(mNowPlayingTick);
+        }
     }
 
     @Override
     public void onPause() {
         super.onPause();
+        mHandler.removeCallbacks(mNowPlayingTick);
 
         if (mVoice != null) {
             mVoice.stop();
@@ -671,6 +678,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
     private android.widget.TextView mNowPlaying;
     private String mNowPlayingId;
     private boolean mNowPlayingNoRoom;
+    private static final int NOW_PLAYING_END_DP = 28;
     private final Runnable mNowPlayingTick = new Runnable() {
         @Override
         public void run() {
@@ -712,7 +720,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         if (group == null || group.getWidth() == 0 || mTopBar.getWidth() == 0) return;
         float dp = getResources().getDisplayMetrics().density;
         int groupRight = (int) (group.getRight() + group.getTranslationX());
-        int width = mTopBar.getWidth() - groupRight - getResources().getDimensionPixelSize(R.dimen.modern_logo_margin_end) - (int) (32 * dp);
+        int width = mTopBar.getWidth() - groupRight - (int) (NOW_PLAYING_END_DP * dp) - (int) (32 * dp);
         // in the corner: a small place (up to 220 dp), never into the search box: without room (the sidebar open) it's hidden
         boolean noRoom = width < (int) (100 * dp);
         if (noRoom != mNowPlayingNoRoom) {
@@ -754,7 +762,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         tv.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
         tv.setMarqueeRepeatLimit(-1);
         tv.setSelected(true);
-        tv.setPadding((int) (14 * dp), (int) (6 * dp), (int) (14 * dp), (int) (6 * dp));
+        tv.setPadding((int) (10 * dp), 0, (int) (6 * dp), 0);
         tv.setFocusable(true);
         tv.setVisibility(View.GONE);
         // no bubble: plain text with a shadow; lit only while the remote is on it
@@ -777,8 +785,14 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             video.pendingPosMs = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentPositionMs();
             com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(getContext()).openVideo(video);
         });
-        // a fixed width (a long title scrolls)
-        bar.addView(tv, new android.widget.LinearLayout.LayoutParams((int) (340 * dp), ViewGroup.LayoutParams.WRAP_CONTENT));
+        // a fixed width (a long title scrolls); the search box's height, so its text is in the middle of the box's height
+        bar.addView(tv, new android.widget.LinearLayout.LayoutParams((int) (220 * dp),
+                getResources().getDimensionPixelSize(R.dimen.modern_search_box_height)));
+        // further into the corner than the logo was
+        if (bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ((ViewGroup.MarginLayoutParams) bar.getLayoutParams()).setMarginEnd((int) (NOW_PLAYING_END_DP * dp));
+            bar.requestLayout();
+        }
         mNowPlaying = tv;
         mHandler.post(mNowPlayingTick);
     }

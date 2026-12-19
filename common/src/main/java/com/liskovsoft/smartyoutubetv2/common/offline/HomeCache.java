@@ -28,16 +28,31 @@ public final class HomeCache {
         return context.getApplicationContext().getSharedPreferences("home_cache", Context.MODE_PRIVATE);
     }
 
-    /** the rows of a load (the first page of each), kept for the next time */
+    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** the rows of a load (the first page of each), kept for the next time; written in the background (not on the UI's thread) */
     public static void save(Context context, List<VideoGroup> rows) {
         if (context == null || rows == null || rows.isEmpty()) return;
+        // the rows' titles and videos copied here (the view adds to its rows meanwhile)
+        List<String> titles = new ArrayList<>();
+        List<List<Video>> lists = new ArrayList<>();
+        for (VideoGroup row : rows) {
+            if (row == null || row.getVideos() == null || row.getVideos().isEmpty()) continue;
+            titles.add(row.getTitle());
+            lists.add(new ArrayList<>(row.getVideos()));
+        }
+        Context app = context.getApplicationContext();
+        IO.execute(() -> saveNow(app, titles, lists));
+    }
+
+    private static void saveNow(Context context, List<String> titles, List<List<Video>> lists) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
         try {
             JSONArray all = new JSONArray();
-            for (VideoGroup row : rows) {
+            for (int r = 0; r < lists.size(); r++) {
                 if (all.length() >= MAX_ROWS) break;
-                if (row == null || row.getVideos() == null || row.getVideos().isEmpty()) continue;
                 JSONArray videos = new JSONArray();
-                for (Video v : row.getVideos()) {
+                for (Video v : lists.get(r)) {
                     if (videos.length() >= MAX_VIDEOS) break;
                     if (v == null || (TextUtils.isEmpty(v.videoId) && TextUtils.isEmpty(v.playlistId) && TextUtils.isEmpty(v.channelId))) continue;
                     JSONObject o = new JSONObject();
@@ -53,16 +68,24 @@ public final class HomeCache {
                     o.put("live", v.isLive);
                     o.put("it", v.itemType);
                     videos.put(o);
+                    if (!TextUtils.isEmpty(v.videoId)) {
+                        ids.add(v.videoId);
+                        if (videos.length() <= 20) CoverStore.ensure(v.videoId, v.cardImageUrl);   // offline and after a new install
+                    }
                 }
                 if (videos.length() == 0) continue;
-                JSONObject r = new JSONObject();
-                r.put("title", row.getTitle());
-                r.put("videos", videos);
-                all.put(r);
+                JSONObject row = new JSONObject();
+                row.put("title", titles.get(r));
+                row.put("videos", videos);
+                all.put(row);
             }
             if (all.length() > 0) {
                 prefs(context).edit().putString("rows", all.toString()).putLong("ts", System.currentTimeMillis()).apply();
                 LocalHistory.persist(context);      // kept outside the app too
+                // the pictures still needed: Home's, the History's, the saved videos'
+                ids.addAll(LocalHistory.ids(context));
+                for (java.io.File f : VideoBackups.all(context)) ids.add(VideoBackups.idOf(f));
+                CoverStore.prune(context, ids);
             }
         } catch (Exception ignored) {
         }
@@ -98,11 +121,13 @@ public final class HomeCache {
                     if (o == null) continue;
                     Video v = new Video();
                     v.videoId = o.optString("id", null);
+                    if (TextUtils.isEmpty(v.videoId)) v.videoId = null;
                     v.playlistId = o.optString("pl", null);
                     v.title = o.optString("t", null);
                     v.secondTitle = o.optString("st", null);
                     v.author = o.optString("a", null);
-                    v.cardImageUrl = o.optString("img", null);
+                    v.cardImageUrl = !TextUtils.isEmpty(v.videoId) ? CoverStore.cardImage(v.videoId, o.optString("img", null))
+                            : o.optString("img", null);
                     v.bgImageUrl = o.optString("bg", null);
                     v.badge = o.optString("b", null);
                     v.channelId = o.optString("ch", null);
@@ -113,6 +138,8 @@ public final class HomeCache {
                 if (list.isEmpty()) continue;
                 VideoGroup group = VideoGroup.from(list, section, result.size());
                 group.setTitle(r.optString("title", null));
+                // an id of its own: rows made from cards without a group all had 0, and the view put them all in one row
+                group.setId(("electriceel_home_" + result.size()).hashCode());
                 result.add(group);
             }
         } catch (Exception ignored) {

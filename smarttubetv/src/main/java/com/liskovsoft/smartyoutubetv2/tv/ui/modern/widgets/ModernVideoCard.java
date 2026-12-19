@@ -264,6 +264,12 @@ public class ModernVideoCard extends LinearLayout implements ScreensaverManager.
         setTextOrHide(mLabel, meta.label);
         setTextOrHide(mLine2, meta.line2);
         mLine2Container.setVisibility(meta.label == null && meta.line2 == null ? View.GONE : View.VISIBLE);
+        // Electric Eel (Oma & Opa): a saved video's green "Offline" on the second line, a line of its own (in place of views and date)
+        if (mKind == KIND_VIDEO && com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isSaved(getContext(), video.videoId)) {
+            mLine2.setText(VideoCardPresenter.offlineMark(getContext(), false));
+            mLine2.setVisibility(View.VISIBLE);
+            mLine2Container.setVisibility(View.VISIBLE);
+        }
         applyTextPadding();
         // The first line with the markers
         applyTextState(isFocused(), true);

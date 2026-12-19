@@ -24,6 +24,7 @@ public final class OmaOpaSetup {
     }
 
     public static void apply(Context context) {
+        CoverStore.warmUp();
         LocalHistory.init(context);
         VideoBackups.fixTitles(context);        // saved videos without a title (file name or YouTube)
         SharedPreferences p = context.getSharedPreferences("video_backups", Context.MODE_PRIVATE);
@@ -70,6 +71,17 @@ public final class OmaOpaSetup {
             } catch (Throwable t) {
                 Log.w(TAG, "remote: " + t);
             }
+        }
+    }
+
+    /** a network with internet (as Android sees it) */
+    public static boolean isOnline(Context context) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkCapabilities caps = cm != null && cm.getActiveNetwork() != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Throwable t) {
+            return true;
         }
     }
 

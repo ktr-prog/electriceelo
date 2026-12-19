@@ -137,7 +137,23 @@ public final class ModernStatePage {
         boxParams.bottomMargin = context.getResources().getDimensionPixelSize(R.dimen.modern_first_shelf_y);
         page.addView(box, boxParams);
         // lined up with the sidebar's entries exactly (their middle on the screen), whatever the margins above
-        page.getViewTreeObserver().addOnGlobalLayoutListener(() -> alignWithRail(page, box));
+        // (only while the page is shown; the rail looked for once: a walk of the whole window at each layout made it stutter)
+        com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail[] rail = {null};
+        android.view.ViewTreeObserver.OnGlobalLayoutListener align = () -> {
+            if (rail[0] == null) rail[0] = findRail(page.getRootView());
+            alignWithRail(rail[0], box);
+        };
+        page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnGlobalLayoutListener(align);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnGlobalLayoutListener(align);
+            }
+        });
 
         if (data.connected()) {
             ImageView icon = new ImageView(context);
@@ -188,7 +204,7 @@ public final class ModernStatePage {
         box.addView(actions, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         if (!data.connected()) {
-            box.addView(line(context, d, "eingeben", textSp, 0xFFFFFFFF), lineParams(d, 14));
+            box.addView(line(context, d, "eingeben.", textSp, 0xFFFFFFFF), lineParams(d, 14));
         }
 
         if (!data.connected()) {
@@ -230,9 +246,8 @@ public final class ModernStatePage {
         return page;
     }
 
-    private static void alignWithRail(View page, View box) {
-        View root = page.getRootView();
-        com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail rail = findRail(root);
+    private static void alignWithRail(@androidx.annotation.Nullable com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail rail,
+                                      View box) {
         if (rail == null || box.getHeight() == 0) return;
         int target = rail.getEntriesCenterOnScreen();
         if (target < 0) return;

@@ -384,7 +384,7 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
     private String mTypedQuery;
     private String mTypedSearched;
     private final Runnable mTypedSearch = () -> {
-        if (getView() == null || mTypedQuery == null || mTypedQuery.length() < 2 || mTypedQuery.equals(mTypedSearched)) {
+        if (getView() == null || mTypedQuery == null || mTypedQuery.length() < 3 || mTypedQuery.equals(mTypedSearched)) {
             return;
         }
         mTypedSearched = mTypedQuery;
@@ -393,8 +393,8 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
     };
 
     /**
-     * Each key typed: the saved videos that match jump to the front right away; once a word is complete (a space, or a pause of a
-     * second), YouTube is searched too (below them).
+     * Each key typed: the saved videos that match jump to the front right away; from 3 letters, a moment after the last key (or at a
+     * space), YouTube is searched too (below them).
      */
     public void onSearchTyping(String query) {
         if (getView() == null) {
@@ -425,7 +425,8 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                 getView().updateSearch(offlineGroup);
             }
         }
-        com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(mTypedSearch, query.endsWith(" ") ? 150 : 1_100);
+        // from 3 letters on YouTube is searched alongside, a moment after the last key (not for each key while typing on)
+        com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(mTypedSearch, query.endsWith(" ") ? 100 : 450);
     }
 
     private final Runnable mShowOfflineAll = () -> {

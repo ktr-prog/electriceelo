@@ -403,8 +403,11 @@ public class VideoCardPresenter extends LongClickPresenter {
 
 
         // Electric Eel offline: the video plays from its saved copy, also without a line (a quiet green word, first of the marks)
-        if (com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isSaved(context, video.videoId)) {
-            text = addMark(context, text, "Offline", AiSListFilterData.MARK_COLOR_GREEN, selected);
+        // always on a line of its own (the first), not in a row with the other words. Not among the markers alone (text null: the
+        // modern cards, which give it a line of its own, see ModernVideoCard)
+        if (text != null && com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isSaved(context, video.videoId)) {
+            CharSequence mark = addMark(context, null, "Offline", AiSListFilterData.MARK_COLOR_GREEN, selected);
+            text = TextUtils.isEmpty(text) ? mark : TextUtils.concat(mark, "\n", text);
         }
         return text;
     }
@@ -462,6 +465,11 @@ public class VideoCardPresenter extends LongClickPresenter {
     /**
      * @param markColor the saved ARGB color of the marker or {@link AiSListFilterData#MARK_COLOR_OFF} (the card text color)
      */
+    /** Electric Eel: the green "Offline" of a saved video, for a line of its own */
+    public static CharSequence offlineMark(Context context, boolean selected) {
+        return addMark(context, null, "Offline", AiSListFilterData.MARK_COLOR_GREEN, selected);
+    }
+
     public static CharSequence addMark(Context context, CharSequence secondTitle, int markResId, int markColor, boolean selected) {
         return addMark(context, secondTitle, context.getString(markResId), markColor, selected);
     }

@@ -235,12 +235,13 @@ public final class LocalHistory {
                 if (!TextUtils.isEmpty(title) && !"Video".equals(title)) entry.put("t", title);
                 if (!TextUtils.isEmpty(video.author)) entry.put("a", video.author);
                 if (!TextUtils.isEmpty(video.cardImageUrl) && video.cardImageUrl.startsWith("http")) entry.put("img", video.cardImageUrl);
+                CoverStore.ensure(video.videoId, video.cardImageUrl);       // its picture kept for offline and a new install
                 if (!TextUtils.isEmpty(video.channelId)) entry.put("ch", video.channelId);
                 entry.put("ts", System.currentTimeMillis());
                 JSONArray result = new JSONArray();
                 result.put(entry);
                 for (int i = 0; i < list.length(); i++) result.put(list.get(i));
-                prefs(context).edit().putString("list", result.toString()).commit();
+                prefs(context).edit().putString("list", result.toString()).apply();
             } catch (Exception ignored) {
             }
         }
@@ -251,7 +252,6 @@ public final class LocalHistory {
         if (context == null || TextUtils.isEmpty(videoId) || (TextUtils.isEmpty(title) && TextUtils.isEmpty(author))) {
             return;
         }
-        persist(context);
         // a saved video gets it too (its card, its piece's title, its file's name)
         VideoBackups.restore(context, videoId, 0, "Video".equals(title) ? null : title, author);
         synchronized (LOCK) {
@@ -260,9 +260,20 @@ public final class LocalHistory {
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject o = list.optJSONObject(i);
                     if (o != null && videoId.equals(o.optString("id"))) {
-                        if (!TextUtils.isEmpty(title) && !"Video".equals(title)) o.put("t", title);
-                        if (!TextUtils.isEmpty(author)) o.put("a", author);
-                        prefs(context).edit().putString("list", list.toString()).commit();
+                        boolean changed = false;
+                        if (!TextUtils.isEmpty(title) && !"Video".equals(title) && !title.equals(o.optString("t", null))) {
+                            o.put("t", title);
+                            changed = true;
+                        }
+                        if (!TextUtils.isEmpty(author) && !author.equals(o.optString("a", null))) {
+                            o.put("a", author);
+                            changed = true;
+                        }
+                        if (changed) {
+                            // not commit(): written in the background, the player's start isn't held up by it
+                            prefs(context).edit().putString("list", list.toString()).apply();
+                            persist(context);
+                        }
                         return;
                     }
                 }
@@ -351,7 +362,7 @@ public final class LocalHistory {
                 v.title = o.optString("t", "Video");
                 v.author = o.optString("a", null);
                 v.secondTitle = v.author;
-                v.cardImageUrl = o.optString("img", "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
+                v.cardImageUrl = CoverStore.cardImage(id, o.optString("img", null));
                 v.bgImageUrl = v.cardImageUrl;
             }
             if (TextUtils.isEmpty(v.title) || "Video".equals(v.title)) {
@@ -366,6 +377,22 @@ public final class LocalHistory {
         return result;
     }
 
+    /** the videos in the History */
+    public static java.util.Set<String> ids(Context context) {
+        java.util.Set<String> result = new java.util.HashSet<>();
+        synchronized (LOCK) {
+            try {
+                JSONArray list = new JSONArray(prefs(context).getString("list", "[]"));
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.optJSONObject(i);
+                    if (o != null && !TextUtils.isEmpty(o.optString("id"))) result.add(o.optString("id"));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return result;
+    }
+
     public static void remove(Context context, String videoId) {
         persist(context);
         synchronized (LOCK) {
@@ -376,7 +403,7 @@ public final class LocalHistory {
                     JSONObject o = list.optJSONObject(i);
                     if (o != null && !videoId.equals(o.optString("id"))) result.put(o);
                 }
-                prefs(context).edit().putString("list", result.toString()).commit();
+                prefs(context).edit().putString("list", result.toString()).apply();
             } catch (Exception ignored) {
             }
         }

@@ -58,7 +58,7 @@ public final class VideoBackups {
     private static final long MIN_FREE = 1500L * 1024 * 1024;
     private static final long MAX_LENGTH_S = 3 * 60 * 60;          // longer videos (concerts of hours, streams) are not saved
     private static final long FORMATS_MAX_AGE_MS = 3 * 60 * 60 * 1000L;
-    private static final int MAX_TRIES = 4;
+    private static final int MAX_TRIES = 8;
     private static final String PREFS = "video_backups";
     private static final Object LOCK = new Object();
     @SuppressLint("StaticFieldLeak")
@@ -553,11 +553,18 @@ public final class VideoBackups {
                     dequeue(next);
                     continue;
                 }
+                // without a line (bad internet in the country): waited for, not counted as a failed try (4 of them gave a video up)
+                if (!OmaOpaSetup.isOnline(sContext)) {
+                    Thread.sleep(30_000);
+                    continue;
+                }
                 int r = save(next);
                 if (r == DONE) {
                     dequeue(next);
                 } else if (r == FAILED) {
-                    failed(next);
+                    if (OmaOpaSetup.isOnline(sContext)) {
+                        failed(next);
+                    }
                     // the next one first (this one moves to the end of the list)
                     synchronized (LOCK) {
                         List<String> q = queue();
@@ -567,7 +574,9 @@ public final class VideoBackups {
                         }
                     }
                     Thread.sleep(20_000);
-                } // PAUSED: on later
+                } else {
+                    Thread.sleep(2_000);        // PAUSED: on a moment later (not at once, again and again)
+                }
             } catch (InterruptedException e) {
                 return;
             } catch (Throwable t) {
@@ -1290,8 +1299,12 @@ public final class VideoBackups {
 
     /** the card's picture, kept for the offline page (also without a line) */
     private static void saveThumb(String videoId) {
+        if (CoverStore.uri(videoId) != null) return;          // kept outside the app already
         File f = thumbFile(sContext, videoId);
-        if (f.isFile() && f.length() > 0) return;
+        if (f.isFile() && f.length() > 0) {
+            CoverStore.put(videoId, f);
+            return;
+        }
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg").openConnection();
             c.setConnectTimeout(20000);
@@ -1308,6 +1321,9 @@ public final class VideoBackups {
         }
         if (!(f.isFile() && f.length() > 0)) {
             thumbFromVideo(videoId, f);
+        }
+        if (f.isFile() && f.length() > 0) {
+            CoverStore.put(videoId, f);                       // outside the app too: after a new install it's still there
         }
     }
 
@@ -1394,7 +1410,14 @@ public final class VideoBackups {
         v.secondTitle = author;
         v.author = author;
         File th = thumbFile(context, videoId);
-        v.cardImageUrl = th.isFile() && th.length() > 0 ? android.net.Uri.fromFile(th).toString() : "https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg";
+        // the cover kept outside the app (survives a new install), else the one made before in the app's folder, else YouTube's
+        String kept = CoverStore.uri(videoId);
+        if (kept == null && th.isFile() && th.length() > 0) {
+            CoverStore.put(videoId, th);
+            kept = CoverStore.uri(videoId);
+            if (kept == null) kept = android.net.Uri.fromFile(th).toString();
+        }
+        v.cardImageUrl = kept != null ? kept : CoverStore.cardImage(videoId, null);
         v.bgImageUrl = v.cardImageUrl;
         return v;
     }

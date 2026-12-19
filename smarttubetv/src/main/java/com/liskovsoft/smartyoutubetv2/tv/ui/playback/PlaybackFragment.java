@@ -329,6 +329,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             getView().removeCallbacks(mMusicTick);
         }
         com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sBackFromPlayer = true;  // the browse screen next: Verbinden
 
         if (Util.SDK_INT > 23) {
             maybeReleasePlayer(Plays.REMADE_SCREEN_STOPPED);
@@ -359,6 +360,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         mPlaybackPresenter.onViewPaused();
 
         if (getActivity() != null && getActivity().isFinishing()) {
+            com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sBackFromPlayer = true;
             // the player is left: no more music for its pause
             if (getView() != null) getView().removeCallbacks(mMusicTick);
             com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);

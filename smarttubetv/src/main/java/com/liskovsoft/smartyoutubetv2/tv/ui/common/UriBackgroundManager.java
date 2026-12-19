@@ -261,7 +261,7 @@ public class UriBackgroundManager {
         View cover = mActivity.findViewById(R.id.video_surface_cover);
         if (cover != null && cover.getVisibility() == View.VISIBLE) {
             cover.animate().cancel();
-            cover.animate().alpha(0f).setDuration(300).withEndAction(() -> {
+            cover.animate().alpha(0f).setDuration(160).withLayer().withEndAction(() -> {
                 cover.setVisibility(View.GONE);
                 cover.setAlpha(1f);
             }).start();

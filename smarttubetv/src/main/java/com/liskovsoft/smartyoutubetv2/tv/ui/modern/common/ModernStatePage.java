@@ -184,7 +184,7 @@ public final class ModernStatePage {
 
         if (data.connected()) {
             // "(tick) Mit dem Handy verbunden" / the phone's name / "Videos einfach vom Handy aus schicken."
-            box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "# Mit dem Handy verbunden",
+            box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "# Mit dem Handy verbunden.",
                     R.drawable.modern_ic_check_circle_big, textSp), lineParams(d, 0));
             if (data.device() != null) {
                 TextView device = line(context, d, data.device(), 32, 0xFFFFFFFF);

@@ -157,25 +157,52 @@ public final class BackdropClips implements SurfaceHolder.Callback {
 
     /** silent and still (no next piece, no fade): the screen goes, its picture stays as it was till then (see stop) */
     private boolean mQuiet;
+    private float mVolumeNow;
 
     public void quiet() {
         mQuiet = true;
+        ++mGen;                 // a piece still being opened isn't played
         MusicBed.want(mActivity, "browse", false);
         mUi.removeCallbacksAndMessages(null);
         MediaPlayer p = mPlayer;
-        // still (its last picture stays on the surface) and silent: no decoding beside the player that comes (it stuttered);
-        // into the search its sound fades out under the search music instead (see stop)
+        // the sound fades out (0.25 s, not cut), then it stands still (its last picture stays under the screen coming) and its
+        // decoder goes (free for the player); into the search its sound fades out under the search music instead (see stop)
         if (p != null && !sGentle) {
-            try {
-                p.setVolume(0f, 0f);
-                p.pause();
-            } catch (Exception ignored) {
-            }
+            mPlayer = null;
+            sCurrentPlayer = null;
+            long t0 = SystemClock.uptimeMillis();
+            Handler h = new Handler(Looper.getMainLooper());
+            float from = mVolumeNow;
+            h.post(new Runnable() {
+                @Override
+                public void run() {
+                    float k = 1f - Math.min(1f, (SystemClock.uptimeMillis() - t0) / 250f);
+                    try {
+                        p.setVolume(from * k, from * k);
+                    } catch (Exception ignored) {
+                    }
+                    if (k > 0f) {
+                        h.postDelayed(this, 30);
+                        return;
+                    }
+                    try {
+                        p.pause();
+                    } catch (Exception ignored) {
+                    }
+                    new Thread(() -> {
+                        try {
+                            p.release();
+                        } catch (Exception ignored) {
+                        }
+                    }, "backdrop-release").start();
+                }
+            });
         }
     }
 
     public void stop() {
         mQuiet = false;
+        ++mGen;
         MusicBed.want(mActivity, "browse", false);
         mRunning = false;
         sCurrentId = null;
@@ -289,10 +316,37 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             mUi.post(this::next);
             return;
         }
-        MediaPlayer p = new MediaPlayer();
+        // the player made and its file opened off the screen's thread (both ask the media server: the screen stuttered between
+        // two pieces), the rest here
+        final int gen = ++mGen;
+        new Thread(() -> {
+            MediaPlayer made = new MediaPlayer();
+            boolean opened;
+            try {
+                made.setDataSource(f.getPath());
+                opened = true;
+            } catch (Exception e) {
+                Log.w(TAG, "clip " + f.getName() + ": " + e);
+                opened = false;
+            }
+            boolean ok = opened;
+            mUi.post(() -> {
+                if (gen != mGen || !mRunning || mSurface == null || mPlayer != null || !ok) {
+                    new Thread(made::release, "backdrop-release").start();
+                    if (ok || gen != mGen) return;
+                    mUi.postDelayed(this::next, 300);   // that file couldn't be opened: the next one
+                    return;
+                }
+                play(f, made);
+            });
+        }, "backdrop-open").start();
+    }
+
+    private int mGen;
+
+    private void play(File f, MediaPlayer p) {
         mPlayer = p;
         try {
-            p.setDataSource(f.getPath());
             p.setSurface(mSurface);
             p.setVolume(0f, 0f);
             p.setOnPreparedListener(mp -> {
@@ -355,6 +409,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private MediaPlayer mClipStarted;
     private volatile long[][] mSegments;
     private long mSeekedAt;
+    private long mSegCheckedAt;
 
     /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
     private final Runnable mTick = new Runnable() {
@@ -368,6 +423,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             float k = Math.min(1f, Math.min(t / (float) FADE_MS, (mClipMs - t) / (float) FADE_MS));
             k = Math.max(0f, k);
             float v = k * k;                     // the sound fades smoothly to the ear
+            mVolumeNow = VOLUME * v;
             try {
                 p.setVolume(VOLUME * v, VOLUME * v);
             } catch (Exception ignored) {
@@ -375,9 +431,12 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             if (mCover != null) {
                 mCover.setAlpha(1f - k);
             }
-            // a SponsorBlock segment reached: over it (as the player does)
+            // a SponsorBlock segment reached: over it (as the player does). Looked at twice a second (asking the player for its
+            // position goes to the media server: at each step of the fade it made the screen stutter)
             long[][] segs = mSegments;
-            if (segs != null && segs.length > 0 && SystemClock.uptimeMillis() > mSeekedAt + 700) {
+            long nowMs = SystemClock.uptimeMillis();
+            if (segs != null && segs.length > 0 && nowMs > mSeekedAt + 700 && nowMs > mSegCheckedAt + 500) {
+                mSegCheckedAt = nowMs;
                 try {
                     long pos = p.getCurrentPosition();
                     long to = com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.skip(segs, pos);

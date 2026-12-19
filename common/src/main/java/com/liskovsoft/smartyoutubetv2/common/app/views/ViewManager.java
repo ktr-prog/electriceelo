@@ -507,7 +507,7 @@ public class ViewManager {
      */
     private void safeStartActivityInt(Context context, Intent intent) {
         try {
-            context.startActivity(intent, fadeOptions(context));
+            context.startActivity(intent, fadeOptions(context, intent));
         } catch (IllegalArgumentException | ActivityNotFoundException | IndexOutOfBoundsException | NullPointerException | SecurityException e) {
             // NPE: Attempt to write to field 'boolean com.android.server.am.ActivityStack.mConfigWillChange' on a null object reference
             Log.e(TAG, "Error when starting activity: %s", e.getMessage());
@@ -521,10 +521,12 @@ public class ViewManager {
      * search closed, a jolt when a video was opened). Animations given with the start are.
      */
     @androidx.annotation.Nullable
-    private static android.os.Bundle fadeOptions(Context context) {
+    private static android.os.Bundle fadeOptions(Context context, Intent intent) {
         try {
-            int in = context.getResources().getIdentifier("ee_fade_in", "anim", context.getPackageName());
-            int stay = context.getResources().getIdentifier("ee_stay", "anim", context.getPackageName());
+            // the player a little longer (0.32 s): the start screen and its sound fade out under it, no cut
+            boolean player = intent.getComponent() != null && intent.getComponent().getClassName().contains("Playback");
+            int in = context.getResources().getIdentifier(player ? "ee_fade_in_player" : "ee_fade_in", "anim", context.getPackageName());
+            int stay = context.getResources().getIdentifier(player ? "ee_stay_player" : "ee_stay", "anim", context.getPackageName());
             return in != 0 && stay != 0 ? android.app.ActivityOptions.makeCustomAnimation(context, in, stay).toBundle() : null;
         } catch (RuntimeException e) {
             return null;

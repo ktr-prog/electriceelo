@@ -120,8 +120,9 @@ public class ExoPlayerInitializer {
         // Default values
         int minBufferMs = 30_000;
         int maxBufferMs = 30_000;
-        int bufferForPlaybackMs = 2_500;
-        int bufferForPlaybackAfterRebufferMs = 5_000;
+        // Electric Eel (Oma & Opa): it starts once 1 s is there (480p is light; was 2.5 s), after a stall 2.5 s
+        int bufferForPlaybackMs = 1_000;
+        int bufferForPlaybackAfterRebufferMs = 2_500;
 
         // The samples from the keyframe before the position are kept: a resume goes back to it inside the buffer, rather than loading
         // its segment again (see ExoPlayerController#setResumePositionMs). Up to a keyframe interval of video played.

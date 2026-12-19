@@ -695,6 +695,25 @@ public class TrackSelectorManager implements TrackSelectorCallback {
             return trackGroupList;
         }
 
+        // Electric Eel (Oma & Opa): always the video's own sound, never a dubbed one (YouTube's automatic translations included),
+        // whatever language was picked before
+        List<MediaTrack[]> originals = new ArrayList<>();
+        for (MediaTrack[] trackGroup : trackGroupList) {
+            if (trackGroup == null) continue;
+            List<MediaTrack> g = new ArrayList<>();
+            for (MediaTrack t : trackGroup) {
+                if (t != null && t.format != null && Helpers.contains(t.format.language, DEFAULT_LANGUAGE)) g.add(t);
+            }
+            if (!g.isEmpty()) originals.add(g.toArray(new MediaTrack[0]));
+        }
+        if (!originals.isEmpty()) {
+            return originals.toArray(new MediaTrack[0][]);
+        }
+        MediaTrack[][] undubbed = excludeByLanguage(trackGroupList, DUBBED_LANGUAGE, AUTO_DUBBED_LANGUAGE, DESCRIPTIVE_LANGUAGE);
+        if (undubbed.length > 0) {
+            return undubbed;
+        }
+
         String audioLanguage = fixLangCode(PlayerData.instance(mContext).getAudioLanguage());
 
         String resultLanguage = null;

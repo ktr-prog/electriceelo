@@ -1047,7 +1047,10 @@ public final class VideoBackups {
                     x.len = parse(f.optString("contentLength")); x.bitrate = f.optLong("bitrate"); x.drc = f.optBoolean("isDrc");
                     org.json.JSONObject at = f.optJSONObject("audioTrack");
                     x.audioTrack = at != null ? at.optString("id") : null;
-                    if (at != null && !at.optBoolean("audioIsDefault", true)) x.audioTrack = "x.dub";
+                    // the video's own sound: named "original" (the default of the request may be a dub in its language)
+                    boolean orig = at != null && at.optString("displayName", "").toLowerCase(java.util.Locale.ROOT).contains("original");
+                    if (orig) x.audioTrack = x.audioTrack + "#orig";
+                    else if (at != null && !at.optBoolean("audioIsDefault", true)) x.audioTrack = "x.dub";
                     list.add(x);
                 }
                 Job j = pickFrom(videoId, list);
@@ -1135,7 +1138,8 @@ public final class VideoBackups {
         long s = f.bitrate;
         if (!f.drc) s += 10_000_000L;
         String track = f.audioTrack;
-        if (track == null || track.endsWith(".4") || track.isEmpty()) s += 100_000_000L;
+        if (track != null && track.endsWith("#orig")) s += 200_000_000L;          // named the original: always first
+        else if (track == null || track.endsWith(".4") || track.isEmpty()) s += 100_000_000L;
         return s;
     }
 

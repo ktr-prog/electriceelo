@@ -501,11 +501,27 @@ public class ViewManager {
      */
     private void safeStartActivityInt(Context context, Intent intent) {
         try {
-            context.startActivity(intent);
+            context.startActivity(intent, fadeOptions(context));
         } catch (IllegalArgumentException | ActivityNotFoundException | IndexOutOfBoundsException | NullPointerException | SecurityException e) {
             // NPE: Attempt to write to field 'boolean com.android.server.am.ActivityStack.mConfigWillChange' on a null object reference
             Log.e(TAG, "Error when starting activity: %s", e.getMessage());
             MessageHelpers.showLongMessage(context, e.getLocalizedMessage());
+        }
+    }
+
+    /**
+     * Electric Eel (Oma & Opa): the screen coming fades in over the one there (0.28 s). The screens are tasks of their own
+     * (singleInstance): Android 14 slides them in sideways, its theme's animations not used for that (seen as a flicker when the
+     * search closed, a jolt when a video was opened). Animations given with the start are.
+     */
+    @androidx.annotation.Nullable
+    private static android.os.Bundle fadeOptions(Context context) {
+        try {
+            int in = context.getResources().getIdentifier("ee_fade_in", "anim", context.getPackageName());
+            int stay = context.getResources().getIdentifier("ee_stay", "anim", context.getPackageName());
+            return in != 0 && stay != 0 ? android.app.ActivityOptions.makeCustomAnimation(context, in, stay).toBundle() : null;
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

@@ -354,6 +354,8 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                     return;
                 }
                 int d = Math.max(0, mp.getDuration());
+                mDurationMs = d;
+                mSkipTo = -1;
                 mClipMs = Math.min(CLIP_MS, Math.max(5_000, d - 1_000));
                 // anywhere from 10 % on, as long as the whole piece fits
                 int lo = (int) (d * 0.1);
@@ -408,8 +410,13 @@ public final class BackdropClips implements SurfaceHolder.Callback {
 
     private MediaPlayer mClipStarted;
     private volatile long[][] mSegments;
-    private long mSeekedAt;
     private long mSegCheckedAt;
+    private static final int SKIP_FADE_MS = 300;
+    private long mSkipTo = -1;
+    private long mSkipStartedAt;
+    private long mSkipSeekAt;
+    private boolean mSkipSeeked;
+    private long mDurationMs;
 
     /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
     private final Runnable mTick = new Runnable() {
@@ -422,6 +429,32 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             long t = SystemClock.uptimeMillis() - mClipStart;
             float k = Math.min(1f, Math.min(t / (float) FADE_MS, (mClipMs - t) / (float) FADE_MS));
             k = Math.max(0f, k);
+            long nowMs = SystemClock.uptimeMillis();
+            // over a SponsorBlock segment: a short fade to black, the jump under it, a fade back (not a cut)
+            if (mSkipTo >= 0) {
+                long e = nowMs - mSkipStartedAt;
+                float dip;
+                if (e < SKIP_FADE_MS) {
+                    dip = 1f - e / (float) SKIP_FADE_MS;
+                } else if (!mSkipSeeked) {
+                    mSkipSeeked = true;
+                    mSkipSeekAt = nowMs;
+                    if (mSkipTo >= mDurationMs - 1_000) {
+                        endClip(p);
+                        return;
+                    }
+                    try {
+                        p.seekTo((int) mSkipTo);
+                    } catch (Exception ignored) {
+                    }
+                    dip = 0f;
+                } else {
+                    long r = nowMs - mSkipSeekAt - 250;          // the new place's picture first
+                    dip = r <= 0 ? 0f : Math.min(1f, r / (float) SKIP_FADE_MS);
+                    if (dip >= 1f) mSkipTo = -1;
+                }
+                k *= dip;
+            }
             float v = k * k;                     // the sound fades smoothly to the ear
             mVolumeNow = VOLUME * v;
             try {
@@ -431,22 +464,18 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             if (mCover != null) {
                 mCover.setAlpha(1f - k);
             }
-            // a SponsorBlock segment reached: over it (as the player does). Looked at twice a second (asking the player for its
-            // position goes to the media server: at each step of the fade it made the screen stutter)
+            // a SponsorBlock segment coming (as the player skips it): looked at twice a second, a little ahead, so the fade is over
+            // before it begins (asking the player for its position goes to the media server: not at each step)
             long[][] segs = mSegments;
-            long nowMs = SystemClock.uptimeMillis();
-            if (segs != null && segs.length > 0 && nowMs > mSeekedAt + 700 && nowMs > mSegCheckedAt + 500) {
+            if (mSkipTo < 0 && segs != null && segs.length > 0 && nowMs > mSegCheckedAt + 500) {
                 mSegCheckedAt = nowMs;
                 try {
-                    long pos = p.getCurrentPosition();
-                    long to = com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.skip(segs, pos);
-                    if (to != pos) {
-                        mSeekedAt = SystemClock.uptimeMillis();
-                        if (to >= p.getDuration() - 1_000) {
-                            endClip(p);
-                            return;
-                        }
-                        p.seekTo((int) to);
+                    long ahead = p.getCurrentPosition() + SKIP_FADE_MS + 300;
+                    long to = com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.skip(segs, ahead);
+                    if (to != ahead) {
+                        mSkipTo = to;
+                        mSkipStartedAt = nowMs;
+                        mSkipSeeked = false;
                     }
                 } catch (Exception ignored) {
                 }

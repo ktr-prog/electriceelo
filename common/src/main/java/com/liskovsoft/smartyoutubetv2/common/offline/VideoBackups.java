@@ -169,6 +169,21 @@ public final class VideoBackups {
     /** the saved video is deleted (from the download list): file, picture, title and plays */
     public static void delete(Context context, String videoId) {
         init(context);
+        // not saved any more (off the list), and if it's being saved now, stopped
+        dequeue(videoId);
+        if (videoId.equals(sCurId)) {
+            sCancelled = videoId;
+        }
+        removeFiles(context, videoId);
+        synchronized (VideoBackups.class) {
+            saved(context).remove(videoId);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        thumbFile(context, videoId).delete();
+        prefs().edit().remove("plays_" + videoId).remove("tries_" + videoId).apply();
+    }
+
+    private static void removeFiles(Context context, String videoId) {
         File f = find(context, videoId);
         if (f != null) {
             //noinspection ResultOfMethodCallIgnored
@@ -187,12 +202,6 @@ public final class VideoBackups {
                 }
             }
         }
-        synchronized (VideoBackups.class) {
-            saved(context).remove(videoId);
-        }
-        //noinspection ResultOfMethodCallIgnored
-        thumbFile(context, videoId).delete();
-        prefs().edit().remove("plays_" + videoId).remove("tries_" + videoId).apply();
     }
 
     /**
@@ -572,6 +581,13 @@ public final class VideoBackups {
                     continue;
                 }
                 int r = save(next);
+                if (next.equals(sCancelled)) {
+                    // deleted meanwhile: nothing of it kept (its parts, or the file just made)
+                    sCancelled = null;
+                    dequeue(next);
+                    removeFiles(sContext, next);
+                    continue;
+                }
                 if (r == DONE) {
                     dequeue(next);
                 } else if (r == FAILED) {
@@ -603,7 +619,9 @@ public final class VideoBackups {
         }
     }
 
-    private static final int DONE = 0, PAUSED = 1, FAILED = 2;
+    private static final int DONE = 0, PAUSED = 1, FAILED = 2, CANCELLED = 3;
+    /** the video deleted while it was being saved: its download stops (see delete) */
+    private static volatile String sCancelled;
 
     private static int save(String videoId) {
         Job job = sKnown.get(videoId);
@@ -1115,6 +1133,9 @@ public final class VideoBackups {
             if (total > 0 && have >= total) {
                 return DONE;
             }
+            if (sCancelled != null && sCancelled.equals(sCurId)) {
+                return CANCELLED;
+            }
             long end = have + CHUNK - 1;
             if (total > 0) {
                 end = Math.min(end, total - 1);
@@ -1152,6 +1173,10 @@ public final class VideoBackups {
                     int n;
                     long t0 = android.os.SystemClock.elapsedRealtime(), slow = 0;
                     while ((n = in.read(buf)) > 0) {
+                        // deleted while it's being saved (see delete): stopped at once
+                        if (sCancelled != null && sCancelled.equals(sCurId)) {
+                            return CANCELLED;
+                        }
                         out.write(buf, 0, n);
                         got += n;
                         sDone = have + got;

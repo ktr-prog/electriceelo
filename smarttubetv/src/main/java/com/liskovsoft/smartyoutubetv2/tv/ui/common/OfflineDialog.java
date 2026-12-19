@@ -47,69 +47,37 @@ public final class OfflineDialog {
         dialog.show();
     }
 
+    /**
+     * Short, to fit the screen: first how many are saved and how much room they take, then the one being saved, how many wait (the
+     * next two by name) and a problem, if any. (The network's details of before are left out: too much for the screen.)
+     */
     private static String describe(VideoBackups.Status st) {
         StringBuilder sb = new StringBuilder();
+        sb.append("Gespeichert: ").append(st.savedCount).append(st.savedCount == 1 ? " Video" : " Videos")
+                .append(" · ").append(gb(st.savedBytes)).append("\n\n");
         if (st.title != null) {
-            sb.append("Wird gespeichert:\n").append(st.title).append("\n");
+            sb.append("Jetzt: ").append(st.title);
             if (st.total > 0) {
-                int pct = (int) (100 * st.done / Math.max(1, st.total));
-                sb.append(st.step).append(": ").append(pct).append(" %  (").append(mb(st.done)).append(" von ").append(mb(st.total)).append(")\n");
-            } else {
-                sb.append(st.step).append("…\n");
+                sb.append(" – ").append(st.done * 100 / st.total).append(" %");
             }
-            if (st.paused) {
-                sb.append("Langsamer, solange ein Video läuft.\n");
-            }
+            sb.append("\n");
         } else {
             sb.append("Gerade wird nichts gespeichert.\n");
         }
-        sb.append("\n");
         if (st.waiting > 0) {
-            sb.append(st.waiting == 1 ? "1 weiteres Video wartet:" : st.waiting + " weitere Videos warten:").append("\n");
+            sb.append(st.waiting == 1 ? "Danach noch 1 Video" : "Danach noch " + st.waiting + " Videos");
+            int n = 0;
             for (String t : st.waitingTitles) {
-                sb.append("  • ").append(t).append("\n");
+                if (n++ == 2) break;
+                sb.append(n == 1 ? ": " : ", ").append(t);
             }
-            if (st.waiting > st.waitingTitles.size()) {
-                sb.append("  …\n");
-            }
+            if (st.waiting > 2) sb.append(" …");
+            sb.append("\n");
         }
         if (st.lastError != null) {
-            sb.append("Letztes Problem: ").append(st.lastError).append("\n");
+            sb.append("Problem: ").append(st.lastError).append("\n");
         }
-        // casting without a code: is the TV announced on the network, and did a phone ask
-        if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.isRunning()) {
-            sb.append("Im WLAN sichtbar als „").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.name()).append("“ – ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSearches).append(" Suchen, ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sDescriptions).append(" Abrufe, ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLaunches).append(" Verbindungen, ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sAppStatusAsks).append(" App-Abfragen, ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sNotFound).append(" unbekannt")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLastPath != null
-                            ? " (zuletzt " + com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLastPath + ")" : "").append("\n");
-        } else {
-            sb.append("Im WLAN nicht sichtbar (Dienst läuft nicht)\n");
-        }
-        if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sOthers >= 0) {
-            // the self test: what a phone's search would get
-            sb.append("Selbsttest: eigene Suche empfangen ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfHeard ? "✓" : "✗")
-                    .append(", beantwortet ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfAnswered ? "✓" : "✗")
-                    .append(", andere Geräte im Netz: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sOthers).append("\n");
-            if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfTestNote != null) {
-                sb.append("Selbsttest-Problem: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSelfTestNote).append("\n");
-            }
-        }
-        sb.append("Sicherung (Verlauf, Start): gelesen: ").append(com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.sReadNote)
-                .append("; geschrieben: ").append(com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.sWriteNote).append("\n");
-        sb.append("Adresse im Netz: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.addresses())
-                .append(" (das Handy muss mit denselben ersten drei Zahlen anfangen)\n");
-        if (com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem != null) {
-            sb.append("WLAN-Problem: ").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sProblem).append("\n");
-        }
-        sb.append("Offline verfügbar: ").append(st.savedCount).append(st.savedCount == 1 ? " Video" : " Videos")
-                .append(" (").append(gb(st.savedBytes)).append(")");
-        return sb.toString();
+        return sb.toString().trim();
     }
 
     private static String mb(long b) {

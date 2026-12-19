@@ -75,7 +75,11 @@ public final class OfflineDialog {
             sb.append("Im WLAN sichtbar als „").append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.name()).append("“ – ")
                     .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sSearches).append(" Suchen, ")
                     .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sDescriptions).append(" Abrufe, ")
-                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLaunches).append(" Verbindungen\n");
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLaunches).append(" Verbindungen, ")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sAppStatusAsks).append(" App-Abfragen, ")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sNotFound).append(" unbekannt")
+                    .append(com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLastPath != null
+                            ? " (zuletzt " + com.liskovsoft.smartyoutubetv2.common.misc.DialServer.sLastPath + ")" : "").append("\n");
         } else {
             sb.append("Im WLAN nicht sichtbar (Dienst läuft nicht)\n");
         }

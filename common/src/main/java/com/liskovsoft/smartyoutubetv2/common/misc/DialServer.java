@@ -67,6 +67,10 @@ public class DialServer {
     public static volatile int sSearches;
     public static volatile int sDescriptions;
     public static volatile int sLaunches;
+    public static volatile int sAppStatusAsks;
+    public static volatile int sNotFound;
+    @androidx.annotation.Nullable
+    public static volatile String sLastPath;
     @androidx.annotation.Nullable
     public static volatile String sProblem;
 
@@ -447,7 +451,11 @@ public class DialServer {
                 return;
             }
             String method = parts[0];
-            String path = parts[1];
+            // "/apps//YouTube" (an Application-URL with its slash, and the sender's own) is "/apps/YouTube"; no query
+            String path = parts[1].replaceAll("/{2,}", "/");
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            sLastPath = method + " " + parts[1];
             int contentLength = 0;
             int headers = 0;
             String line;
@@ -488,15 +496,19 @@ public class DialServer {
             if ("GET".equals(method) && path.startsWith("/dd.xml")) {
                 sDescriptions++;
                 Map<String, String> h = new HashMap<>(cors);
-                h.put("Application-URL", base + "/apps/");
-                respond(out, "200 OK", "text/xml; charset=utf-8", deviceDescription(base), h);
+                // without a slash at the end, as servers the YouTube app lists (peer-dial): it adds "/YouTube" itself
+                h.put("Application-URL", base + "/apps");
+                respond(out, "200 OK", "application/xml", deviceDescription(base), h);
             } else if ("OPTIONS".equals(method)) {
                 Map<String, String> h = new HashMap<>(cors);
                 h.put("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
                 h.put("Access-Control-Allow-Headers", "Content-Type, Origin");
                 respond(out, "204 No Content", null, null, h);
+            } else if ("GET".equals(method) && stripSlash(path).equals("/apps")) {
+                respond(out, "204 No Content", null, null, cors);
             } else if ("GET".equals(method) && stripSlash(path).equals(appPath)) {
-                respond(out, "200 OK", "text/xml; charset=utf-8", appStatus(base + appPath), cors);
+                sAppStatusAsks++;
+                respond(out, "200 OK", "application/xml", appStatus(base + appPath), cors);
             } else if ("POST".equals(method) && stripSlash(path).equals(appPath)) {
                 String pairingCode = parseForm(body).get("pairingCode");
                 sLaunches++;
@@ -509,6 +521,7 @@ public class DialServer {
                 mAppRunning = false;
                 respond(out, "200 OK", null, null, cors);
             } else {
+                sNotFound++;
                 respond(out, "404 Not Found", null, null, null);
             }
         } catch (IOException | RuntimeException e) {
@@ -593,7 +606,7 @@ public class DialServer {
                 "  <name>" + APP_NAME + "</name>\n" +
                 "  <options allowStop=\"true\"/>\n" +
                 "  <state>" + (mAppRunning ? "running" : "stopped") + "</state>\n" +
-                (mAppRunning ? "  <link rel=\"run\" href=\"run\"/>\n" : "") +
+                "  <link rel=\"run\" href=\"run\"/>\n" +
                 "</service>";
     }
 

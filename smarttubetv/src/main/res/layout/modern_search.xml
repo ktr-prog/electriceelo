@@ -13,8 +13,8 @@
 
         <!-- Not clipping: the mic throbs past its edges while it listens (see ModernVoiceMic) -->
         <!-- Electric Eel (Oma & Opa): the box on the very pixels of the main screen's (in the middle, after the place of the
-             download button: the mic's place kept, invisible). The filters after it: the row is moved by as much as they take
-             (their size and the gap), so the box is where it is on the main screen. -->
+             download button: the mic's place kept, invisible). The filters after it: the row is moved by half as much as they take
+             (their size and the gap), so the box is where it is on the main screen (measured in the emulator). -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="@dimen/modern_search_box_height"

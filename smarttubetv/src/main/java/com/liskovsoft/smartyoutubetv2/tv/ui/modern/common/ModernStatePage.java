@@ -234,8 +234,8 @@ public final class ModernStatePage {
                 }
                 return true;
             }
-            // up and down: nowhere (the page has nothing else)
-            return keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+            // down: nowhere (the page has nothing under it); up: the search box
+            return keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN;
         });
         android.widget.LinearLayout.LayoutParams fp = new android.widget.LinearLayout.LayoutParams((int) (40 * d), (int) (40 * d));
         fp.setMarginStart((int) (16 * d));

@@ -52,6 +52,9 @@ public class ModernSearchActivity extends LeanbackActivity {
     @Override
     public void finishReally() {
         super.finishReally();
+        // Electric Eel (Oma & Opa): the search fades out over the start screen, which is drawn under it meanwhile (its first frames
+        // flickered: the search bar, the Verbinden text)
+        overridePendingTransition(0, android.R.anim.fade_out);
         mFragment.onFinish();
     }
 
@@ -64,7 +67,17 @@ public class ModernSearchActivity extends LeanbackActivity {
 
     @Override
     protected void onPause() {
-        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(this, "search", false);
+        // a dialog over the search (its settings): the music goes on; it stops when the search is left (onStop)
+        if (com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted
+                != com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView.class) {
+            com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(this, "search", false);
+        }
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(this, "search", false);
+        super.onStop();
     }
 }

@@ -16,7 +16,7 @@ import androidx.annotation.Nullable;
  */
 public class TickerView extends View {
     private static final float SPEED_DP_S = 36f;
-    private static final float GAP_DP = 48f;
+    private static final float GAP_DP = 22f;
     private static final long FADE_MS = 700;
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float mDp;

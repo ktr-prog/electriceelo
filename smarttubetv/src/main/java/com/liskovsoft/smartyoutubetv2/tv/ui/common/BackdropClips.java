@@ -128,6 +128,17 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         sGentle = true;
     }
 
+    private static java.lang.ref.WeakReference<BackdropClips> sShown = new java.lang.ref.WeakReference<>(null);
+
+    /** the piece opened in the player: its veil and the cover go away (it shows at full brightness), its sound up */
+    public static void revealForPlayer(long ms) {
+        BackdropClips b = sShown.get();
+        if (b == null || !b.mRunning) return;
+        if (b.mVeil != null) b.mVeil.animate().alpha(0f).setDuration(ms).start();
+        b.mUi.removeCallbacks(b.mTick);        // no fade of the piece meanwhile
+        if (b.mCover != null) b.mCover.animate().alpha(0f).setDuration(ms).start();
+    }
+
     /** the next piece across starts of the screen */
     private static int sNextIndex;
 
@@ -190,15 +201,20 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             }, "backdrop-release").start();
         }
         if (mCover != null) {
+            mCover.animate().cancel();
             mCover.setAlpha(1f);
         }
         if (mVeil != null) {
+            mVeil.animate().cancel();
             mVeil.setVisibility(View.GONE);
         }
     }
 
     private void ensureViews() {
+        sShown = new java.lang.ref.WeakReference<>(this);
         if (mView != null) {
+            mVeil.animate().cancel();
+            mVeil.setAlpha(1f);
             mVeil.setVisibility(View.VISIBLE);
             return;
         }

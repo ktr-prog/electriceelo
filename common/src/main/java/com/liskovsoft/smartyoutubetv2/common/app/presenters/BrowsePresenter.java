@@ -1825,6 +1825,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         // The rows of this load share it: a video is kept by the first row that has it
         DuplicateFilter duplicateFilter = DuplicatesData.instance(getContext()).isSectionEnabled(section.getId()) ? new DuplicateFilter() : null;
 
+        // Electric Eel (Oma & Opa): Home has its first three rows only (more aren't looked at): no more loaded once they're shown
+        int[] homeShown = {0};
+        Disposable[] self = {null};
         Disposable updateAction = HiddenVideoResolver.resolveGroups(getContext(), VideoCategoryManager.instance(getContext()).resolveGroups(groups), section)
                 // The rows that lost their videos to Hide content get the next ones before they're shown. Not the hidden ones: they're
                 // kept as they are (see isHiddenRow).
@@ -1874,11 +1877,22 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                     continue;
                                 }
 
+                                if (section.getId() == MediaGroup.TYPE_HOME) {
+                                    if (homeShown[0] >= HOME_ROWS) {
+                                        continue;
+                                    }
+                                    homeShown[0]++;
+                                }
+
                                 getView().updateSection(videoGroup);
                                 mBrowseProcessor.process(videoGroup);
                                 MediaServiceManager.instance().warmUpPlaybackIfNeeded(videoGroup);
 
                                 continueGroupIfNeeded(videoGroup, false);
+                            }
+
+                            if (section.getId() == MediaGroup.TYPE_HOME && homeShown[0] >= HOME_ROWS && self[0] != null) {
+                                self[0].dispose();
                             }
 
                         },
@@ -1894,8 +1908,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                             handleLoadError(null);
                         });
 
+        self[0] = updateAction;
         mActions.add(updateAction);
     }
+
+    private static final int HOME_ROWS = 3;
 
     /**
      * @param isTopRowPending the top row of the load isn't made yet

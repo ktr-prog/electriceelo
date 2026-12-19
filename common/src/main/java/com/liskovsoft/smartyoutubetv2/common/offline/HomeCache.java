@@ -18,7 +18,7 @@ import java.util.List;
  * Home opens (also without a line, or when YouTube answers with nothing), and replaced once a load brings new ones (see BrowsePresenter).
  */
 public final class HomeCache {
-    private static final int MAX_ROWS = 12;
+    private static final int MAX_ROWS = 3;      // the first three rows: more aren't looked at
     private static final int MAX_VIDEOS = 40;
 
     private HomeCache() {

@@ -287,6 +287,12 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         mIsFragmentCreated = false;
         updateTopBar();
 
+        // back (e.g. from the player opened over the piece): the menus seen again
+        if (getView() != null) {
+            getView().animate().cancel();
+            getView().setAlpha(1f);
+        }
+
         // the title of the piece behind: looked at each second while this screen is shown only
         if (mNowPlaying != null) {
             mHandler.removeCallbacks(mNowPlayingTick);
@@ -706,7 +712,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         float dp = getResources().getDisplayMetrics().density;
         int groupRight = (int) (group.getRight() + group.getTranslationX());
         int width = mTopBar.getWidth() - groupRight - (int) (NOW_PLAYING_END_DP * dp) - (int) (32 * dp);
-        // in the corner: a small place (up to 220 dp), never into the search box: without room (the sidebar open) it's hidden
+        // in the corner: a small place (up to 160 dp), never into the search box: without room (the sidebar open) it's hidden
         boolean noRoom = width < (int) (100 * dp);
         if (noRoom != mNowPlayingNoRoom) {
             mNowPlayingNoRoom = noRoom;
@@ -714,7 +720,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             mNowPlaying.animate().alpha(noRoom ? 0f : 1f).setDuration(200).start();
         }
         if (noRoom) return;
-        width = Math.min((int) (220 * dp), width);
+        width = Math.min((int) (160 * dp), width);
         ViewGroup.LayoutParams lp = mNowPlaying.getLayoutParams();
         if (lp != null && lp.width != width) {
             lp.width = width;
@@ -757,11 +763,22 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             }
             com.liskovsoft.smartyoutubetv2.common.app.models.data.Video video =
                     com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.toVideo(getContext(), id);
-            video.pendingPosMs = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentPositionMs();
-            com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(getContext()).openVideo(video);
+            // the menus fade away over the piece, which comes up to full brightness; then the player opens on the same picture
+            com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.revealForPlayer(320);
+            View root = getView();
+            Runnable open = () -> {
+                if (getContext() == null) return;
+                video.pendingPosMs = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentPositionMs();
+                com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(getContext()).openVideo(video);
+            };
+            if (root != null) {
+                root.animate().alpha(0f).setDuration(320).withEndAction(open).start();
+            } else {
+                open.run();
+            }
         });
         // a fixed width (a long title scrolls); the search box's height, so its text is in the middle of the box's height
-        bar.addView(tv, new android.widget.LinearLayout.LayoutParams((int) (220 * dp),
+        bar.addView(tv, new android.widget.LinearLayout.LayoutParams((int) (160 * dp),
                 getResources().getDimensionPixelSize(R.dimen.modern_search_box_height)));
         // further into the corner than the logo was
         if (bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {

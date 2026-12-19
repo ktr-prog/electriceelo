@@ -126,8 +126,10 @@ public final class CardHold {
     private static void show(View view) {
         if (view instanceof ComplexImageCardView) {
             ((ComplexImageCardView) view).setContentHidden(false);
-        } else {
-            view.setAlpha(1);
+        } else if (view.getAlpha() < 1f) {
+            // Electric Eel (Oma & Opa): softly, not at once
+            view.animate().cancel();
+            view.animate().alpha(1f).setDuration(220).start();
         }
     }
 

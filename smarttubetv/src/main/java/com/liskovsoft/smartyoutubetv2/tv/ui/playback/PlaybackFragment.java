@@ -903,7 +903,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
      */
     private android.widget.TextView mOfflineBadge;
 
-    /** Electric Eel (Oma & Opa): top left, with the controls, a small "Offline" while the video plays from its saved copy */
+    /** Electric Eel (Oma & Opa): top right, with the controls, a small offline symbol while the video plays from its saved copy */
     private void addOfflineBadge(View root) {
         if (!(root instanceof android.widget.FrameLayout)) {
             return;
@@ -926,8 +926,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         badge.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), (int) (8 * d));
         badge.setGravity(android.view.Gravity.CENTER_VERTICAL);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START);
-        lp.leftMargin = (int) (48 * d);
+                ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END);
+        // top right: the title is at the top left (the symbol cut into it there)
+        lp.rightMargin = (int) (48 * d);
         lp.topMargin = (int) (27 * d);
         badge.setVisibility(View.GONE);
         ((android.widget.FrameLayout) root).addView(badge, lp);
@@ -2359,7 +2360,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         // Electric Eel (Oma & Opa): until the first frame, the video's own picture (kept on the TV), not black
         Video next = getVideo();
         String cover = next != null ? com.liskovsoft.smartyoutubetv2.common.offline.CoverStore.uri(next.videoId) : null;
-        if (cover != null) {
+        // (not when it goes on from a place, e.g. the piece behind the start screen: its picture isn't the frame it goes on at)
+        if (cover != null && next.pendingPosMs <= 0) {
             showBackground(cover);
         }
         setChatReceiver(null);

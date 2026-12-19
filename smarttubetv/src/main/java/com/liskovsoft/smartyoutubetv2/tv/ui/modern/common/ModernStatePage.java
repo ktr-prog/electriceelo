@@ -120,9 +120,13 @@ public final class ModernStatePage {
         return page;
     }
 
+    /** how far the Verbinden page's block goes up to stand at the sidebar's height: measured once, then the same for every page */
+    private static Float sAlignY;
+
     /**
-     * Electric Eel (Oma & Opa): the first page, in the middle only "Mit dem Handy verbinden" and the code, big; connected: a tick and
-     * "Verbunden"
+     * Electric Eel (Oma & Opa): the first page: "Dein YouTube. Deine Regeln." and how to connect the phone (the cast symbol, the code);
+     * connected: a tick and "Verbunden". At the sidebar entries' height, measured once (not again at each layout: it jumped when the
+     * sidebar opened and when the screen came back).
      */
     private static View createConnect(Context context, com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage data) {
         float d = context.getResources().getDisplayMetrics().density;
@@ -131,134 +135,117 @@ public final class ModernStatePage {
         android.widget.LinearLayout box = new android.widget.LinearLayout(context);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        // centered on the screen's height, as the sidebar's entries (the page itself starts below the top bar)
         android.widget.FrameLayout.LayoutParams boxParams = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER);
-        boxParams.bottomMargin = context.getResources().getDimensionPixelSize(R.dimen.modern_first_shelf_y);
         page.addView(box, boxParams);
-        // lined up with the sidebar's entries exactly (their middle on the screen), whatever the margins above
-        // (only while the page is shown; the rail looked for once: a walk of the whole window at each layout made it stutter)
-        com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail[] rail = {null};
-        android.view.ViewTreeObserver.OnGlobalLayoutListener alignToRail = () -> {
-            if (rail[0] == null) rail[0] = findRail(page.getRootView());
-            alignWithRail(rail[0], box);
-        };
-        page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override
-            public void onViewAttachedToWindow(View v) {
-                v.getViewTreeObserver().addOnGlobalLayoutListener(alignToRail);
-            }
+        if (sAlignY != null) {
+            box.setTranslationY(sAlignY);
+        } else {
+            // the first time: measured before it's drawn (no jump seen), then kept
+            page.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    if (sAlignY != null) {
+                        box.setTranslationY(sAlignY);
+                        page.getViewTreeObserver().removeOnPreDrawListener(this);
+                        return true;
+                    }
+                    com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail rail = findRail(page.getRootView());
+                    if (rail != null && !rail.isExpanded() && box.getHeight() > 0) {
+                        int target = rail.getEntriesCenterOnScreen();
+                        if (target >= 0) {
+                            int[] loc = new int[2];
+                            box.getLocationOnScreen(loc);
+                            float y = box.getTranslationY() + target - (loc[1] + box.getHeight() / 2f);
+                            sAlignY = y;
+                            box.setTranslationY(y);
+                            page.getViewTreeObserver().removeOnPreDrawListener(this);
+                        }
+                    }
+                    return true;
+                }
+            });
+        }
 
-            @Override
-            public void onViewDetachedFromWindow(View v) {
-                v.getViewTreeObserver().removeOnGlobalLayoutListener(alignToRail);
-            }
-        });
-
+        final int textSp = 24;
         if (data.connected()) {
+            box.addView(headline(context, d), lineParams(d, 0));
             ImageView icon = new ImageView(context);
             icon.setImageResource(R.drawable.modern_ic_check_circle_big);
-            icon.setAlpha(0.9f);
-            box.addView(icon, new android.widget.LinearLayout.LayoutParams((int) (72 * d), (int) (72 * d)));
-        }
-
-        // what takes the focus when you go right from the sidebar (as on the other pages): the code, or "Verbunden"
-        android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
-        actions.setId(R.id.modern_state_actions);
-        actions.setOrientation(android.widget.LinearLayout.VERTICAL);
-        actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-
-        // one sentence over four lines, the same size and weight: "Über (cast) mit dem Handy verbinden / oder Code / (code) / eingeben und
-        // die Party kann beginnen!"
-        final int textSp = 30;
-        TextView title = new TextView(context);
-        if (data.connected()) {
-            title.setText("Verbunden");
-        } else {
-            android.text.SpannableString text = new android.text.SpannableString("Über # mit dem Handy verbinden");
-            // the symbol in the middle of the text's height (Android 10 and later; before: on its line)
-            android.graphics.drawable.Drawable cast = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.icon_cast);
-            if (cast != null) {
-                int size = (int) (textSp * 1.1f * context.getResources().getDisplayMetrics().scaledDensity);
-                cast.setBounds(0, 0, size, size);
-                int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
-                        : android.text.style.DynamicDrawableSpan.ALIGN_BASELINE;
-                text.setSpan(new android.text.style.ImageSpan(cast, align), 5, 6,
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            title.setText(text);
-        }
-        title.setTextColor(0xFFFFFFFF);
-        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSp);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
-        title.setGravity(android.view.Gravity.CENTER);
-        title.setShadowLayer(12 * d, 0, 0, 0xAA000000);
-        android.widget.LinearLayout.LayoutParams tp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        tp.topMargin = data.connected() ? (int) (20 * d) : 0;
-        box.addView(title, tp);
-        if (!data.connected()) {
-            // "Mit dem Handy verbinden" / "oder Code" / the code / "und die Party kann beginnen"
-            box.addView(line(context, d, "oder den Code", textSp, 0xFFFFFFFF), lineParams(d, 14));
-        }
-        box.addView(actions, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        if (!data.connected()) {
-            box.addView(line(context, d, "eingeben.", textSp, 0xFFFFFFFF), lineParams(d, 14));
-        }
-
-        if (!data.connected()) {
-            TextView code = new TextView(context);
-            code.setText(data.code());
-            code.setTextColor(0xFFFFFFFF);
-            code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 36);
-            code.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-            code.setLetterSpacing(0.12f);
-            code.setGravity(android.view.Gravity.CENTER);
-            code.setShadowLayer(16 * d, 0, 0, 0xAA000000);
-            code.setBackground(focusPill(d));
-            code.setPadding((int) (26 * d), (int) (8 * d), (int) (26 * d), (int) (8 * d));
-            code.setFocusable(true);
-            code.setOnClickListener(v -> data.onAction());   // OK: a new code
-            android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            cp.topMargin = (int) (10 * d);
-            actions.addView(code, cp);
-        } else if (data.device() != null) {
-            TextView device = new TextView(context);
-            device.setText(data.device());
-            device.setTextColor(0xB3FFFFFF);
-            device.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
-            device.setGravity(android.view.Gravity.CENTER);
-            android.widget.LinearLayout.LayoutParams dp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            dp.topMargin = (int) (8 * d);
-            box.addView(device, dp);
-        }
-        if (data.connected()) {
-            // the focus goes onto the tick's line, faintly lit
+            android.widget.LinearLayout.LayoutParams ip = new android.widget.LinearLayout.LayoutParams((int) (56 * d), (int) (56 * d));
+            ip.topMargin = (int) (34 * d);
+            box.addView(icon, ip);
+            TextView title = line(context, d, "Verbunden", 30, 0xFFFFFFFF);
             title.setFocusable(true);
             title.setBackground(focusPill(d));
             title.setPadding((int) (24 * d), (int) (6 * d), (int) (24 * d), (int) (6 * d));
-            box.removeView(title);
-            actions.addView(title, 0, tp);
+            android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
+            actions.setId(R.id.modern_state_actions);
+            actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            actions.addView(title);
+            box.addView(actions, lineParams(d, 12));
+            if (data.device() != null) {
+                box.addView(line(context, d, data.device(), 18, 0xB3FFFFFF), lineParams(d, 6));
+            }
+            return page;
         }
+
+        // "Dein YouTube. Deine Regeln." / thin line / "Über (cast) mit dem Handy verbinden" / "oder den Code" / (code) / "eingeben."
+        box.addView(headline(context, d), lineParams(d, 0));
+        View rule = new View(context);
+        rule.setBackgroundColor(0x55FFFFFF);
+        android.widget.LinearLayout.LayoutParams rp = new android.widget.LinearLayout.LayoutParams((int) (56 * d), Math.max(1, (int) (2 * d)));
+        rp.topMargin = (int) (22 * d);
+        rp.bottomMargin = (int) (22 * d);
+        box.addView(rule, rp);
+
+        TextView how = line(context, d, null, textSp, 0xE6FFFFFF);
+        android.text.SpannableString text = new android.text.SpannableString("Über # mit dem Handy verbinden");
+        android.graphics.drawable.Drawable cast = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.icon_cast);
+        if (cast != null) {
+            int size = (int) (textSp * 1.15f * context.getResources().getDisplayMetrics().scaledDensity);
+            cast.setBounds(0, 0, size, size);
+            // the symbol in the middle of the text's height (Android 10 and later; before: on its line)
+            int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
+                    : android.text.style.DynamicDrawableSpan.ALIGN_BASELINE;
+            text.setSpan(new android.text.style.ImageSpan(cast, align), 5, 6, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        how.setText(text);
+        box.addView(how, lineParams(d, 0));
+        box.addView(line(context, d, "oder den Code", textSp, 0xE6FFFFFF), lineParams(d, 4));
+
+        // what takes the focus when you go right from the sidebar (as on the other pages): the code; OK: a new one
+        android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
+        actions.setId(R.id.modern_state_actions);
+        actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        TextView code = new TextView(context);
+        code.setText(data.code());
+        code.setTextColor(0xFFFFFFFF);
+        code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
+        code.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        code.setLetterSpacing(0.1f);
+        code.setGravity(android.view.Gravity.CENTER);
+        code.setBackground(focusPill(d));
+        code.setPadding((int) (24 * d), (int) (6 * d), (int) (24 * d), (int) (6 * d));
+        code.setFocusable(true);
+        code.setOnClickListener(v -> data.onAction());
+        actions.addView(code);
+        box.addView(actions, lineParams(d, 12));
+        box.addView(line(context, d, "eingeben.", textSp, 0xE6FFFFFF), lineParams(d, 12));
         return page;
     }
 
-    private static void alignWithRail(@androidx.annotation.Nullable com.liskovsoft.smartyoutubetv2.tv.ui.modern.widgets.ModernNavRail rail,
-                                      View box) {
-        // only with the sidebar closed: open, its entries move (the page then went up at a slant, not only to the right as the others)
-        if (rail == null || box.getHeight() == 0 || rail.isExpanded()) return;
-        int target = rail.getEntriesCenterOnScreen();
-        if (target < 0) return;
-        int[] loc = new int[2];
-        box.getLocationOnScreen(loc);
-        int center = loc[1] + box.getHeight() / 2;      // with its translation
-        int diff = target - center;
-        if (Math.abs(diff) > 2) {
-            box.setTranslationY(box.getTranslationY() + diff);
-        }
+    /** "Dein YouTube. Deine Regeln." */
+    private static TextView headline(Context context, float d) {
+        TextView t = new TextView(context);
+        t.setText("Dein YouTube. Deine Regeln.");
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 38);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setLetterSpacing(-0.01f);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setShadowLayer(16 * d, 0, 0, 0xAA000000);
+        return t;
     }
 
     @androidx.annotation.Nullable
@@ -278,7 +265,7 @@ public final class ModernStatePage {
 
     private static TextView line(Context context, float d, String text, int sp, int color) {
         TextView t = new TextView(context);
-        t.setText(text);
+        if (text != null) t.setText(text);
         t.setTextColor(color);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));

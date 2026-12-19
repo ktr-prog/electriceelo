@@ -262,7 +262,8 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
     }
 
     /**
-     * Electric Eel (Oma & Opa): playlists left out of the results, mixes kept (their list begins with "RD", or a mix by its look).
+     * Electric Eel (Oma & Opa): playlists and shorts left out of the results, mixes kept (their list begins with "RD", or a mix by its
+     * look).
      * @return true when nothing is left of the row
      */
     private static boolean withoutPlaylists(VideoGroup group) {
@@ -273,8 +274,8 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
             boolean playlist = v.itemType == com.liskovsoft.mediaserviceinterfaces.data.MediaItem.TYPE_PLAYLIST
                     || (v.videoId == null && v.playlistId != null);
             boolean mix = (v.playlistId != null && v.playlistId.startsWith("RD")) || v.isMix();
-            if (playlist && !mix) {
-                it.remove();
+            if ((playlist && !mix) || v.isShorts) {
+                it.remove();        // (shorts too)
             }
         }
         return group.getVideos().isEmpty();

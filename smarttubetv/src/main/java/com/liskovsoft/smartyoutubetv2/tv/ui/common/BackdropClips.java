@@ -148,6 +148,19 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                 == com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView.class;
     }
 
+    /** silent and still (no next piece, no fade): the screen goes, its picture stays as it was till then (see stop) */
+    public void quiet() {
+        MusicBed.want(mActivity, "browse", false);
+        mUi.removeCallbacksAndMessages(null);
+        MediaPlayer p = mPlayer;
+        if (p != null) {
+            try {
+                p.setVolume(0f, 0f);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     public void stop() {
         MusicBed.want(mActivity, "browse", false);
         mRunning = false;

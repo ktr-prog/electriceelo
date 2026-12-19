@@ -10,6 +10,26 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.modern.common.ModernColorScheme;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.PlaybackActivity;
 
 public class ModernPlaybackActivity extends PlaybackActivity {
+    // Electric Eel (Oma & Opa): the player fades in over the screen it's opened from (a cast, a card): no hard cut
+    @Override
+    public void onCreate(android.os.Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        fadeIn();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        fadeIn();
+    }
+
+    private void fadeIn() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.ee_fade_in, R.anim.ee_stay);
+        }
+        overridePendingTransition(R.anim.ee_fade_in, R.anim.ee_stay);
+    }
+
     @Override
     protected int getContentLayoutId() {
         return R.layout.modern_fragment_playback;

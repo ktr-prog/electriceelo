@@ -36,6 +36,8 @@ public class UriBackgroundManager {
      * The last background's load (see #showBackground), stopped when the activity goes (see #onDestroy)
      */
     private SimpleTarget<Bitmap> mBackgroundTarget;
+    /** Electric Eel (Oma & Opa): the picture shown till the video comes: it stays over the video's surface till its first frame */
+    private Bitmap mShownBitmap;
 
     public UriBackgroundManager(Activity activity) {
         mActivity = activity;
@@ -154,9 +156,22 @@ public class UriBackgroundManager {
 
         if (uri == null) {
             // The video plays: its surface shows, still covered till its first frame (see #uncoverSurface)
+            // Electric Eel (Oma & Opa): covered by the picture shown till now (not black in between), faded out at the first frame
+            Bitmap shown = mShownBitmap;
+            mShownBitmap = null;
+            if (shown != null && !shown.isRecycled()) {
+                View cover = mActivity.findViewById(R.id.video_surface_cover);
+                if (cover != null) {
+                    cover.animate().cancel();
+                    cover.setAlpha(1f);
+                    cover.setBackground(new android.graphics.drawable.BitmapDrawable(mActivity.getResources(), shown));
+                    cover.setVisibility(View.VISIBLE);
+                }
+            }
             removeBackground();
             return;
         }
+        mShownBitmap = null;
 
         // The image shows where the video was: the surface is hidden, its cover goes with it
         setSurfaceCovered(false, 0);
@@ -181,6 +196,9 @@ public class UriBackgroundManager {
                         // a video that couldn't play closed the player)
                         if (mBackgroundManager != null) {
                             mBackgroundManager.setBitmap(resource);
+                            // still shown (the video not come yet): kept for the cover (see above)
+                            View videoView = mActivity.findViewById(R.id.video_surface);
+                            mShownBitmap = videoView == null || videoView.getVisibility() != View.VISIBLE ? resource : null;
                         }
                     }
                 });
@@ -209,6 +227,7 @@ public class UriBackgroundManager {
         }
 
         int color = ContextCompat.getColor(mActivity, colorResId);
+        mShownBitmap = null;
 
         // The surface shown (a video's): covered in the color, not hidden. A hidden surface is destroyed, and the player's decoder with
         // it, which a stop keeps for the next video (see ExoPlayerController#resetPlayerState): every next video made its video decoder
@@ -226,6 +245,16 @@ public class UriBackgroundManager {
      * The video's first frame is shown: the last frame of the one before isn't under its cover any more (see #showBackgroundColor)
      */
     public void uncoverSurface() {
+        // Electric Eel (Oma & Opa): softly, from the picture (or the black) into the video
+        View cover = mActivity.findViewById(R.id.video_surface_cover);
+        if (cover != null && cover.getVisibility() == View.VISIBLE) {
+            cover.animate().cancel();
+            cover.animate().alpha(0f).setDuration(300).withEndAction(() -> {
+                cover.setVisibility(View.GONE);
+                cover.setAlpha(1f);
+            }).start();
+            return;
+        }
         setSurfaceCovered(false, 0);
     }
 
@@ -238,6 +267,9 @@ public class UriBackgroundManager {
         if (cover == null) {
             return false;
         }
+
+        cover.animate().cancel();
+        cover.setAlpha(1f);
 
         if (covered) {
             cover.setBackgroundColor(color);

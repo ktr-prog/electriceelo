@@ -116,7 +116,7 @@ public final class HomeCache {
         if (context == null) return result;
         try {
             JSONArray all = new JSONArray(prefs(context).getString("rows", "[]"));
-            for (int i = 0; i < all.length(); i++) {
+            for (int i = 0; i < Math.min(all.length(), MAX_ROWS); i++) {     // (older caches had up to 12 rows)
                 JSONObject r = all.optJSONObject(i);
                 JSONArray videos = r != null ? r.optJSONArray("videos") : null;
                 if (videos == null) continue;

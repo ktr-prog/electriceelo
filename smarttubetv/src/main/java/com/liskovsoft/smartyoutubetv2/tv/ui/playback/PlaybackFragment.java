@@ -2360,6 +2360,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         // Electric Eel (Oma & Opa): until the first frame, the video's own picture (kept on the TV), not black
         Video next = getVideo();
         String cover = next != null ? com.liskovsoft.smartyoutubetv2.common.offline.CoverStore.uri(next.videoId) : null;
+        // none kept (e.g. a video cast for the first time): its picture on YouTube, as long as there's a line
+        if (cover == null && next != null && next.videoId != null
+                && com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isOnline(getContext())) {
+            cover = "https://i.ytimg.com/vi/" + next.videoId + "/hqdefault.jpg";
+        }
         // (not when it goes on from a place, e.g. the piece behind the start screen: its picture isn't the frame it goes on at)
         if (cover != null && next.pendingPosMs <= 0) {
             showBackground(cover);

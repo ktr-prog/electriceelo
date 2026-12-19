@@ -15,6 +15,12 @@ public final class CardImageUrls {
     // which can be gone, e.g. "sddefault_custom_2.jpg?sqp=...", the variant of a thumbnail test that ended
     private static final String MAIN_THUMB_URL = "https://i.ytimg.com/vi/%s/hqdefault.jpg";
     private final Set<String> mMissingUrls = new HashSet<>();
+    private static final String SMALL_THUMB_URL = "https://i.ytimg.com/vi/%s/mqdefault.jpg";
+
+    /** a video's usual picture on YouTube (not one of DeArrow, not a short's upright one) */
+    private static boolean isPlainThumb(@Nullable String url) {
+        return url == null || (url.contains("ytimg.com/vi") && !url.contains("/oar") && !url.contains("/frame"));
+    }
 
     /**
      * @param imageUrl the url asked for (e.g. DeArrow's, a short's vertical thumbnail, a frame)
@@ -24,6 +30,12 @@ public final class CardImageUrls {
      */
     public List<String> get(@Nullable String imageUrl, @Nullable String originalUrl, @Nullable String videoId) {
         List<String> urls = new ArrayList<>();
+
+        // Electric Eel (Oma & Opa): a video's own picture small first (320x180, 16:9, always there): a quarter of the pixels of
+        // the feed's to read and draw for each card (a DeArrow picture, a short's upright one stay as they are)
+        if (videoId != null && isPlainThumb(imageUrl != null ? imageUrl : originalUrl)) {
+            urls.add(SMALL_THUMB_URL.replace("%s", videoId));
+        }
 
         for (String url : new String[] {imageUrl, originalUrl, videoId != null ? MAIN_THUMB_URL.replace("%s", videoId) : null}) {
             if (url != null && !urls.contains(url)) {

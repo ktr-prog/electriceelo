@@ -89,6 +89,7 @@ public abstract class LeanbackActivity extends MotherActivity {
 
     @Override
     protected void onResume() {
+        ScreenHandoff.setTop(this);     // Electric Eel: the screen a video is opened from (see ScreenHandoff)
         super.onResume();
 
         // PIP fix: While entering/exiting PIP mode only Pause/Resume is called
@@ -105,6 +106,7 @@ public abstract class LeanbackActivity extends MotherActivity {
 
     @Override
     protected void onPause() {
+        ScreenHandoff.clearTop(this);
         super.onPause();
 
         Utils.removeCallbacks(mRestoreWindowFocus);

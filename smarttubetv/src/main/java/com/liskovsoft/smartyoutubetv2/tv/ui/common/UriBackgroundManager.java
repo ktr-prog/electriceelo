@@ -257,6 +257,7 @@ public class UriBackgroundManager {
      * The video's first frame is shown: the last frame of the one before isn't under its cover any more (see #showBackgroundColor)
      */
     public void uncoverSurface() {
+        ScreenHandoff.fadeOut();        // the picture of the screen it was opened from, into the video
         // Electric Eel (Oma & Opa): softly, from the picture (or the black) into the video
         View cover = mActivity.findViewById(R.id.video_surface_cover);
         if (cover != null && cover.getVisibility() == View.VISIBLE) {

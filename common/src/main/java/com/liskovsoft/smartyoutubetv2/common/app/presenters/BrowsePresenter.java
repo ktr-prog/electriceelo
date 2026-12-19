@@ -594,14 +594,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         List<Video> all = new ArrayList<>();
         Video clear = new Video();
         clear.title = "Verlauf leeren";
-        clear.secondTitle = "Alle Einträge entfernen";
         clear.reloadPageKey = EE_CLEAR;
         clear.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_clear";
         all.add(clear);
         boolean on = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isAutoSave(context);
         Video save = new Video();
         save.title = "Automatisch speichern: " + (on ? "An" : "Aus");
-        save.secondTitle = on ? "Angesehene Videos werden offline gespeichert" : "Es wird nichts mehr gespeichert";
         save.reloadPageKey = EE_AUTOSAVE;
         save.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_autosave_" + (on ? "on" : "off");
         all.add(save);

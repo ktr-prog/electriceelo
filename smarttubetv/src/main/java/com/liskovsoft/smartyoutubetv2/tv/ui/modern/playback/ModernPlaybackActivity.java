@@ -10,6 +10,19 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.modern.common.ModernColorScheme;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.PlaybackActivity;
 
 public class ModernPlaybackActivity extends PlaybackActivity {
+    // Electric Eel (Oma & Opa): it begins as the picture of the screen it's opened from (see ScreenHandoff)
+    @Override
+    public void onCreate(android.os.Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.ScreenHandoff.showOn(this);
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        com.liskovsoft.smartyoutubetv2.tv.ui.common.ScreenHandoff.showOn(this);
+    }
+
     @Override
     protected int getContentLayoutId() {
         return R.layout.modern_fragment_playback;

@@ -185,8 +185,14 @@ public class ModernCardPresenter extends LongClickPresenter {
             long version = ImageRefresh.getVersion(context, url);
             RequestBuilder<Drawable> fallback = request;
 
+            // Electric Eel (Oma & Opa): the History's switches: their picture a drawable of the app (by its id: a link to it wasn't drawn)
+            Object model = url;
+            if (url != null && url.startsWith("android.resource://") && url.contains("/drawable/")) {
+                int res = context.getResources().getIdentifier(url.substring(url.lastIndexOf('/') + 1), "drawable", context.getPackageName());
+                if (res != 0) model = res;
+            }
             request = Glide.with(context)
-                    .load(url)
+                    .load(model)
                     .placeholder(shownImage)
                     .transform(shape)
                     .transition(transition)

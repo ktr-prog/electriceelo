@@ -183,11 +183,24 @@ public class ViewManager {
         Class<?> activityClass = mViewMapping.get(viewClass);
 
         if (activityClass != null) {
-            startActivity(activityClass);
+            BeforeStart before = sBeforePlayer;
+            if (viewClass == PlaybackView.class && before != null) {
+                // Electric Eel (Oma & Opa): the screen as it is now kept first (the player starts on that picture, see ScreenHandoff)
+                before.run(() -> startActivity(activityClass));
+            } else {
+                startActivity(activityClass);
+            }
         } else {
             Log.e(TAG, "Activity not registered for view " + viewClass.getSimpleName());
         }
     }
+
+    /** Electric Eel (Oma & Opa): something done before the player starts (it calls start when done) */
+    public interface BeforeStart {
+        void run(Runnable start);
+    }
+
+    public static volatile BeforeStart sBeforePlayer;
 
     public void startParentView(Activity activity) {
         if (activity.getIntent() != null) {

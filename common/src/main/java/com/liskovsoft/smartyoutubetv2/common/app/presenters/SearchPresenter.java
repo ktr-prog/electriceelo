@@ -442,7 +442,7 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
             }
         }
         // from 3 letters on YouTube is searched alongside, a moment after the last key (not for each key while typing on)
-        com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(mTypedSearch, query.endsWith(" ") ? 100 : 450);
+        com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(mTypedSearch, query.endsWith(" ") ? 0 : 180);     // (quicker: was 450)
     }
 
     private final Runnable mShowOfflineAll = () -> {

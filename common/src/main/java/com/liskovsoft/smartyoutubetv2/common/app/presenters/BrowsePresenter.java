@@ -236,10 +236,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
     }
 
-    @Override
     /** the player was left (see PlaybackFragment): the next resume shows the Verbinden page */
     public static volatile boolean sBackFromPlayer;
 
+    @Override
     public void onViewResumed() {
         super.onViewResumed();
 

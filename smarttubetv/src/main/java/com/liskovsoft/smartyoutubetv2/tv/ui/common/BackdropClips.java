@@ -146,6 +146,106 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         if (b.mCover != null) b.mCover.animate().alpha(0f).setDuration(ms).start();
     }
 
+    // ------------------------------------------------------------------------------------------- the piece as the whole video
+
+    private boolean mFull;
+    private long mFullAt;
+    private Runnable mOnFullEnd;
+
+    /**
+     * The piece playing goes on as the video itself, at full sight and sound, where it is: nothing stops, nothing loads (the menus fade
+     * away over it, see ModernBrowseFragment). Back to the menus with leaveFull; at the video's end by itself.
+     */
+    public static boolean enterFull(Runnable onEnd) {
+        BackdropClips b = sShown.get();
+        if (b == null || !b.mRunning || b.mPlayer == null || b.mClipStarted != b.mPlayer || b.mQuiet) return false;
+        b.mFull = true;
+        b.mFullAt = SystemClock.uptimeMillis();
+        b.mOnFullEnd = onEnd;
+        if (b.mVeil != null) {
+            b.mVeil.animate().cancel();
+            b.mVeil.animate().alpha(0f).setDuration(400).start();
+        }
+        if (b.mView != null) b.mView.setKeepScreenOn(true);
+        String id = sCurrentId;
+        if (id != null) {
+            VideoBackups.countPlay(b.mActivity, id);
+            try {
+                com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.add(b.mActivity, VideoBackups.toVideo(b.mActivity, id));
+            } catch (Throwable ignored) {
+            }
+        }
+        return true;
+    }
+
+    public static boolean isFull() {
+        BackdropClips b = sShown.get();
+        return b != null && b.mFull;
+    }
+
+    public static void leaveFull() {
+        BackdropClips b = sShown.get();
+        if (b != null) b.leaveFull(false);
+    }
+
+    /** back to a piece of the menus: from where it is, 30 s more (or to the video's end), the veil back, the sound down */
+    private void leaveFull(boolean ended) {
+        if (!mFull) return;
+        mFull = false;
+        if (mView != null) mView.setKeepScreenOn(false);
+        if (mVeil != null) {
+            mVeil.animate().cancel();
+            mVeil.animate().alpha(1f).setDuration(400).start();
+        }
+        MediaPlayer p = mPlayer;
+        long now = SystemClock.uptimeMillis();
+        if (p != null && !ended) {
+            try {
+                if (!p.isPlaying()) p.start();
+                long left = Math.max(0, mDurationMs - p.getCurrentPosition() - 1_000);
+                mClipStart = now - FADE_MS;
+                mClipMs = FADE_MS + Math.max(FADE_MS, Math.min(CLIP_MS, left));
+            } catch (Exception ignored) {
+            }
+        }
+        Runnable r = mOnFullEnd;
+        mOnFullEnd = null;
+        if (r != null) r.run();
+    }
+
+    public static void togglePause() {
+        BackdropClips b = sShown.get();
+        MediaPlayer p = b != null && b.mFull ? b.mPlayer : null;
+        if (p == null) return;
+        try {
+            if (p.isPlaying()) p.pause(); else p.start();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void seekBy(long ms) {
+        BackdropClips b = sShown.get();
+        MediaPlayer p = b != null && b.mFull ? b.mPlayer : null;
+        if (p == null) return;
+        try {
+            long to = Math.max(0, Math.min(b.mDurationMs - 1_500, p.getCurrentPosition() + ms));
+            p.seekTo((int) to);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** {position, length, playing 1/0} in ms, for the bar shown at a key */
+    public static long[] fullState() {
+        BackdropClips b = sShown.get();
+        MediaPlayer p = b != null && b.mFull ? b.mPlayer : null;
+        if (p == null) return null;
+        try {
+            return new long[] {p.getCurrentPosition(), b.mDurationMs, p.isPlaying() ? 1 : 0};
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** the next piece across starts of the screen */
     private static int sNextIndex;
 
@@ -160,16 +260,19 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private float mVolumeNow;
 
     public void quiet() {
+        if (mFull) {
+            mFull = false;
+            mOnFullEnd = null;
+            if (mView != null) mView.setKeepScreenOn(false);
+        }
         mQuiet = true;
         ++mGen;                 // a piece still being opened isn't played
         MusicBed.want(mActivity, "browse", false);
         mUi.removeCallbacksAndMessages(null);
         MediaPlayer p = mPlayer;
-        // the sound fades out (0.25 s, not cut), then it stands still (its last picture stays under the screen coming) and its
-        // decoder goes (free for the player); into the search its sound fades out under the search music instead (see stop)
+        // the sound fades out (0.25 s, not cut), then it stands still (its last picture stays under the screen coming, no black cut;
+        // paused it decodes nothing); into the search its sound fades out under the search music instead (see stop)
         if (p != null && !sGentle) {
-            mPlayer = null;
-            sCurrentPlayer = null;
             long t0 = SystemClock.uptimeMillis();
             Handler h = new Handler(Looper.getMainLooper());
             float from = mVolumeNow;
@@ -185,16 +288,11 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                         h.postDelayed(this, 30);
                         return;
                     }
+                    // still: its last picture stays under the screen fading in (released once hidden, see stop)
                     try {
                         p.pause();
                     } catch (Exception ignored) {
                     }
-                    new Thread(() -> {
-                        try {
-                            p.release();
-                        } catch (Exception ignored) {
-                        }
-                    }, "backdrop-release").start();
                 }
             });
         }
@@ -433,6 +531,12 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             float k = Math.min(1f, Math.min(t / (float) FADE_MS, (mClipMs - t) / (float) FADE_MS));
             k = Math.max(0f, k);
             long nowMs = SystemClock.uptimeMillis();
+            // the whole video (see enterFull): at full sight, its sound up to full over 0.5 s, no end of the piece
+            float base = VOLUME;
+            if (mFull) {
+                k = 1f;
+                base = VOLUME + (1f - VOLUME) * Math.min(1f, (nowMs - mFullAt) / 500f);
+            }
             // over a SponsorBlock segment: a short fade to black, the jump under it, a fade back (not a cut)
             if (mSkipTo >= 0) {
                 long e = nowMs - mSkipStartedAt;
@@ -459,9 +563,9 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                 k *= dip;
             }
             float v = k * k;                     // the sound fades smoothly to the ear
-            mVolumeNow = VOLUME * v;
+            mVolumeNow = base * v;
             try {
-                p.setVolume(VOLUME * v, VOLUME * v);
+                p.setVolume(base * v, base * v);
             } catch (Exception ignored) {
             }
             if (mCover != null) {
@@ -483,7 +587,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                 } catch (Exception ignored) {
                 }
             }
-            if (t >= mClipMs) {
+            if (t >= mClipMs && !mFull) {
                 endClip(p);
                 return;
             }
@@ -495,6 +599,9 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private void endClip(MediaPlayer p) {
         if (p != mPlayer) {
             return;
+        }
+        if (mFull) {
+            leaveFull(true);       // the whole video is over: back to the menu
         }
         mPlayer = null;
         sCurrentId = null;

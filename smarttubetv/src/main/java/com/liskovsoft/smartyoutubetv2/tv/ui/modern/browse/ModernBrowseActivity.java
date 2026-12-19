@@ -82,6 +82,16 @@ public class ModernBrowseActivity extends LeanbackActivity {
 
     private static boolean sLoadedOnce;
 
+    /** Electric Eel (Oma & Opa): while the piece behind is the whole video, its keys (see ModernBrowseFragment.onFullPreviewKey) */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        Fragment f = getSupportFragmentManager().findFragmentByTag(FRAGMENT_TAG);
+        if (f instanceof ModernBrowseFragment && ((ModernBrowseFragment) f).onFullPreviewKey(event)) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     // the start screen's background: 30 s pieces of the saved videos (see BackdropClips)
     private com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips mBackdrop;
 

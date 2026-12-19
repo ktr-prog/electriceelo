@@ -421,10 +421,8 @@ public final class VideoBackups {
             }
         } catch (Exception ignored) {
         }
-        Job job = pick(videoId, info);
-        if (job != null) {
-            sKnown.put(videoId, job);
-        }
+        // the links fetched when it's saved (the visionOS request first, see fetch), not the player's: those can be bound to the
+        // client the player used (YouTube answered 403 to them)
         enqueue(videoId);
     }
 
@@ -670,6 +668,23 @@ public final class VideoBackups {
         sStep = "Bild";
         sUa = job.ua;
         int rv = download(job.videoUrl, job.videoLen, v);
+        if (rv == FAILED && sLastError != null && sLastError.contains("403")) {
+            // refused (403): the links of the video's player (they may be bound to its client now) or run out: fresh direct links
+            // at once (the visionOS request, as Radio.fx), once
+            Log.w(TAG, "403 for " + videoId + ": fresh links");
+            sKnown.remove(videoId);
+            Job fresh = fetch(videoId);
+            if (fresh != null) {
+                job = fresh;
+                sKnown.put(videoId, job);
+                sUa = job.ua;
+                //noinspection ResultOfMethodCallIgnored
+                v.delete();
+                //noinspection ResultOfMethodCallIgnored
+                a.delete();
+                rv = download(job.videoUrl, job.videoLen, v);
+            }
+        }
         if (rv != DONE) {
             if (rv == FAILED) {
                 sKnown.remove(videoId);           // the links may have run out: fetched again next time

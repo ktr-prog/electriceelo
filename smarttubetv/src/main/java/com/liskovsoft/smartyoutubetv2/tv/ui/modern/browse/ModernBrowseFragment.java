@@ -292,6 +292,11 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             getView().animate().cancel();
             getView().setAlpha(1f);
         }
+        if (mFullBar != null && !isFullPreview()) {
+            mFullBar.animate().cancel();
+            mFullBar.setAlpha(0f);
+            mHandler.removeCallbacks(mFullBarTick);
+        }
 
         // the title of the piece behind: looked at each second while this screen is shown only
         if (mNowPlaying != null) {
@@ -714,6 +719,152 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
     /** the title keeps to its own place on the right: from past the search box (with a gap) to the screen's edge */
     private boolean mRailOpen;
 
+    // ------------------------------------------------------------------------- the piece behind as the whole video (see BackdropClips)
+
+    private android.widget.LinearLayout mFullBar;
+    private android.widget.TextView mFullTime;
+    private android.widget.ProgressBar mFullProgress;
+    private final Runnable mFullBarTick = new Runnable() {
+        @Override
+        public void run() {
+            long[] st = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.fullState();
+            if (st == null || mFullBar == null) return;
+            mFullTime.setText((st[2] == 0 ? "Pause   " : "") + time(st[0]) + " / " + time(st[1]));
+            mFullProgress.setMax((int) Math.max(1, st[1] / 1000));
+            mFullProgress.setProgress((int) (st[0] / 1000));
+            mHandler.postDelayed(this, 500);
+        }
+    };
+    private final Runnable mHideFullBar = () -> {
+        // (paused, the bar stays)
+        long[] st = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.fullState();
+        if (mFullBar != null && (st == null || st[2] == 1)) mFullBar.animate().alpha(0f).setDuration(300).start();
+    };
+
+    private static String time(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    public boolean isFullPreview() {
+        return com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.isFull();
+    }
+
+    private boolean enterFullPreview() {
+        View root = getView();
+        if (root == null || getActivity() == null) return false;
+        if (!com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.enterFull(this::onFullPreviewEnded)) return false;
+        root.animate().cancel();
+        root.animate().alpha(0f).setDuration(320).withLayer().start();
+        mHandler.removeCallbacks(mNowPlayingTick);
+        // a bar at the bottom at each key: the title, where it is, how long
+        android.view.ViewGroup content = getActivity().findViewById(android.R.id.content);
+        if (mFullBar == null && content != null) {
+            float d = getResources().getDisplayMetrics().density;
+            mFullBar = new android.widget.LinearLayout(getContext());
+            mFullBar.setOrientation(android.widget.LinearLayout.VERTICAL);
+            mFullBar.setPadding((int) (48 * d), (int) (24 * d), (int) (48 * d), (int) (28 * d));
+            mFullBar.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                    new int[] {0xCC000000, 0x00000000}));
+            android.widget.TextView title = new android.widget.TextView(getContext());
+            title.setId(View.generateViewId());
+            title.setTextColor(0xFFFFFFFF);
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
+            title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setTag("title");
+            mFullBar.addView(title);
+            mFullProgress = new android.widget.ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+            mFullProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            mFullProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));
+            android.widget.LinearLayout.LayoutParams pp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (4 * d));
+            pp.topMargin = (int) (12 * d);
+            mFullBar.addView(mFullProgress, pp);
+            mFullTime = new android.widget.TextView(getContext());
+            mFullTime.setTextColor(0xCCFFFFFF);
+            mFullTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+            android.widget.LinearLayout.LayoutParams tp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            tp.topMargin = (int) (8 * d);
+            mFullBar.addView(mFullTime, tp);
+            content.addView(mFullBar, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM));
+        }
+        if (mFullBar != null) {
+            String id = com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.currentId();
+            com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.init(getContext());
+            ((android.widget.TextView) mFullBar.findViewWithTag("title")).setText(id != null
+                    ? com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.titleFor(getContext(), id) : "");
+            mFullBar.setVisibility(View.VISIBLE);
+            mFullBar.setAlpha(0f);
+        }
+        showFullBar();
+        return true;
+    }
+
+    private void showFullBar() {
+        if (mFullBar == null) return;
+        mFullBar.animate().cancel();
+        mFullBar.animate().alpha(1f).setDuration(200).start();
+        mHandler.removeCallbacks(mFullBarTick);
+        mHandler.post(mFullBarTick);
+        mHandler.removeCallbacks(mHideFullBar);
+        mHandler.postDelayed(mHideFullBar, 3000);
+    }
+
+    /** keys while the piece is the whole video: OK pause/play, left/right 10 s, back to the menus; true when taken */
+    public boolean onFullPreviewKey(android.view.KeyEvent e) {
+        if (!isFullPreview()) return false;
+        int k = e.getKeyCode();
+        if (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+                || k == android.view.KeyEvent.KEYCODE_VOLUME_MUTE || k == android.view.KeyEvent.KEYCODE_HOME) {
+            return false;
+        }
+        if (e.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+        switch (k) {
+            case android.view.KeyEvent.KEYCODE_BACK:
+            case android.view.KeyEvent.KEYCODE_ESCAPE:
+                com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.leaveFull();
+                return true;
+            case android.view.KeyEvent.KEYCODE_DPAD_LEFT:
+            case android.view.KeyEvent.KEYCODE_MEDIA_REWIND:
+                com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.seekBy(-10_000);
+                break;
+            case android.view.KeyEvent.KEYCODE_DPAD_RIGHT:
+            case android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.seekBy(10_000);
+                break;
+            case android.view.KeyEvent.KEYCODE_DPAD_CENTER:
+            case android.view.KeyEvent.KEYCODE_ENTER:
+            case android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case android.view.KeyEvent.KEYCODE_MEDIA_PLAY:
+            case android.view.KeyEvent.KEYCODE_MEDIA_PAUSE:
+                com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.togglePause();
+                break;
+            default:
+                break;
+        }
+        showFullBar();
+        return true;
+    }
+
+    /** back to the menus (a key, the video's end, another screen): they fade in over the piece, which goes on as one */
+    private void onFullPreviewEnded() {
+        mHandler.removeCallbacks(mFullBarTick);
+        mHandler.removeCallbacks(mHideFullBar);
+        if (mFullBar != null) mFullBar.animate().alpha(0f).setDuration(250).start();
+        View root = getView();
+        if (root != null) {
+            root.animate().cancel();
+            root.animate().alpha(1f).setDuration(320).withLayer().start();
+        }
+        mHandler.removeCallbacks(mNowPlayingTick);
+        mHandler.post(mNowPlayingTick);
+    }
+
     private void fitNowPlaying() {
         if (mNowPlaying == null || mTopBar == null) return;
         View group = mTopBar.findViewById(R.id.modern_top_bar_search_group);
@@ -771,9 +922,13 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             if (id == null || getContext() == null) {
                 return;
             }
+            // the piece goes on as the video itself, where it is (nothing stops, nothing loads): the menus fade away over it
+            if (enterFullPreview()) {
+                return;
+            }
             com.liskovsoft.smartyoutubetv2.common.app.models.data.Video video =
                     com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.toVideo(getContext(), id);
-            // the menus fade away over the piece, which comes up to full brightness; then the player opens on the same picture
+            // (else, as before) the menus fade away over the piece, which comes up to full brightness; then the player opens
             com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.revealForPlayer(320);
             View root = getView();
             Runnable open = () -> {

@@ -1197,20 +1197,13 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         // Electric Eel (Oma & Opa): the first page at the start (Verbinden): its button takes the focus (not the download button,
         // the first in the window), so left goes to the sidebar from the start
         View focused = getView() != null ? getView().findFocus() : null;
-        boolean nothingChosen = !mPageFocusedOnce && (focused == null || (mTopBar != null && isInside(mTopBar, focused)));
+        boolean nothingChosen = !mPageFocusedOnce && (focused == null || (mTopBar != null && isInside(focused, mTopBar)));
         if ((hadFocus || nothingChosen) && ModernStatePage.focus(mErrorView)) {
             mPageFocusedOnce = true;
         }
     }
 
     private boolean mPageFocusedOnce;
-
-    private static boolean isInside(View parent, View v) {
-        for (View p = v; p != null; p = p.getParent() instanceof View ? (View) p.getParent() : null) {
-            if (p == parent) return true;
-        }
-        return false;
-    }
 
     /** the pages shown now go on the content's overlay (drawn where they are, no focus, no layout) and fade out there */
     private void fadeOutContent() {

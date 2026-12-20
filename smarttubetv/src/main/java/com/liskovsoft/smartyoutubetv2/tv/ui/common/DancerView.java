@@ -152,7 +152,7 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         if (mPlayer != null && mHasFrame && mPhase != OUT) {
             mPhase = OUT;
             mPhaseAt = android.os.SystemClock.uptimeMillis();
-            animate();
+            stepChange();
             return;
         }
         if (mPhase != OUT) openPending();
@@ -198,7 +198,7 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
     }
 
     /** (GL thread) the change drawn on, frame by frame, while there's one */
-    private void animate() {
+    private void stepChange() {
         Handler gl = mGl;
         if (gl == null) return;
         long t = android.os.SystemClock.uptimeMillis() - mPhaseAt;
@@ -226,7 +226,7 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         } else {
             return;
         }
-        gl.postDelayed(this::animate, 16);
+        gl.postDelayed(this::stepChange, 16);
     }
 
     private void releasePlayer() {
@@ -304,7 +304,7 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
                 mFade = 0f;
                 mWhite = 1f;
                 Handler gl = mGl;
-                if (gl != null) gl.post(this::animate);
+                if (gl != null) gl.post(this::stepChange);
             }
         }
 

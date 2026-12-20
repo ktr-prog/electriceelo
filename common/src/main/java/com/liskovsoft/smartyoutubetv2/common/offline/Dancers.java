@@ -1,25 +1,27 @@
 package com.liskovsoft.smartyoutubetv2.common.offline;
 
 import android.content.Context;
-import android.os.Environment;
 
 import androidx.annotation.Nullable;
 
-import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Random;
 
 /**
- * Electric Eel (Oma & Opa), an experiment: dancers over the start screen's pieces (see DancerView). Their videos are the TV's own
- * (not in the app): alpha-packed MP4s (the picture on top, its transparency as grey below) in Movies/ElectricEel Tanz (kept across
- * new installs) or in the app's own folder (Android/data/&lt;app&gt;/files/Tanz). On by default; a key or the settings turn them off.
- * To take the experiment out: this class, DancerView and their few calls (search "Dancers.").
+ * Electric Eel (Oma & Opa), an experiment: Just Dance dancers over the start screen, one mashup block after the other (see
+ * DancerView). Their blocks come with the app (assets/dancers: put in by the private build, not in this repository): short videos, the
+ * picture in the upper two thirds, its transparency in the lower third. Small at the top right on the start screen, big in the middle
+ * with a spotlight when the piece behind plays as the whole video. On by default; the key 1 or the settings turn them off.
+ * To take the experiment out: this class, DancerView, Spotlight and their calls (search "Dancers.").
  */
 public final class Dancers {
-    public static final String FOLDER = "ElectricEel Tanz";
+    public static final String ASSETS = "dancers";
     private static final Random RANDOM = new Random();
-    private static String sLast;
+    private static final LinkedList<String> sRecentSongs = new LinkedList<>();
+    private static List<String> sAll;
     /** the start screen, told of a toggle (see BackdropClips) */
     public static volatile Runnable sChanged;
 
@@ -39,36 +41,47 @@ public final class Dancers {
         return on;
     }
 
-    /** all the dancers' videos there are */
-    public static List<File> all(Context context) {
-        List<File> out = new ArrayList<>();
-        List<File> dirs = new ArrayList<>();
-        dirs.add(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), FOLDER));
-        File own = context.getExternalFilesDir(null);
-        if (own != null) dirs.add(new File(own, "Tanz"));
-        for (File d : dirs) {
-            File[] files = d.listFiles();
-            if (files == null) continue;
-            for (File f : files) {
-                String n = f.getName().toLowerCase(java.util.Locale.ROOT);
-                if (f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) out.add(f);
+    /** the blocks there are (asset paths) */
+    public static synchronized List<String> all(Context context) {
+        if (sAll == null) {
+            sAll = new ArrayList<>();
+            try {
+                String[] names = context.getAssets().list(ASSETS);
+                if (names != null) {
+                    Arrays.sort(names);
+                    for (String n : names) {
+                        if (n.endsWith(".mp4")) sAll.add(ASSETS + "/" + n);
+                    }
+                }
+            } catch (Exception ignored) {
             }
         }
-        return out;
+        return sAll;
     }
 
-    /** a dancer for the next piece: another than the last one, if there's more than one */
+    public static boolean any(Context context) {
+        return !all(context).isEmpty();
+    }
+
+    /** the song a block is from ("beauty_136.mp4": "beauty") */
+    private static String song(String path) {
+        String n = path.substring(path.lastIndexOf('/') + 1);
+        int u = n.lastIndexOf('_');
+        return u > 0 ? n.substring(0, u) : n;
+    }
+
+    /** the next block, as in a mashup: from another song than the last few */
     @Nullable
-    public static File next(Context context) {
-        List<File> all = all(context);
+    public static synchronized String next(Context context) {
+        List<String> all = all(context);
         if (all.isEmpty()) return null;
-        if (all.size() > 1 && sLast != null) {
-            for (int i = all.size() - 1; i >= 0; i--) {
-                if (all.get(i).getPath().equals(sLast)) all.remove(i);
-            }
+        String pick = null;
+        for (int i = 0; i < 12; i++) {
+            pick = all.get(RANDOM.nextInt(all.size()));
+            if (!sRecentSongs.contains(song(pick))) break;
         }
-        File f = all.get(RANDOM.nextInt(all.size()));
-        sLast = f.getPath();
-        return f;
+        sRecentSongs.addLast(song(pick));
+        while (sRecentSongs.size() > 6) sRecentSongs.removeFirst();
+        return pick;
     }
 }

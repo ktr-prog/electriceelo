@@ -17,15 +17,16 @@ import android.view.TextureView;
 
 import com.liskovsoft.sharedutils.mylogger.Log;
 
-import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
 /**
- * Electric Eel (Oma & Opa), an experiment (see Dancers): a dancer over the start screen. Its video is alpha-packed (the picture in the
- * upper half, its transparency as grey in the lower half), decoded by the hardware and put together on the GPU: only the figure (and
- * its shadow, softly) is drawn, never the background. Silent, looped; a new one fades in when the piece behind changes.
+ * Electric Eel (Oma & Opa), an experiment (see Dancers): a Just Dance dancer over the start screen, one mashup block after the other.
+ * A block's video is alpha-packed (the picture in the upper two thirds, its transparency as grey in the lower third, at half height),
+ * decoded by the hardware and put together on the GPU: only the figure and its reflection are drawn, never the background. Silent.
+ * Between two blocks, as in the game's mashups: the dancer flashes white and goes, the next one comes in as a white silhouette and takes
+ * on its colours.
  */
 public class DancerView extends TextureView implements TextureView.SurfaceTextureListener {
     private static final String TAG = DancerView.class.getSimpleName();
@@ -38,18 +39,19 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
             "varying vec2 vAlpha;\n" +
             "void main() {\n" +
             "  gl_Position = vec4(aPos, 0.0, 1.0);\n" +
-            "  vColor = (uSt * vec4(aUv.x, 0.5 + aUv.y * 0.5, 0.0, 1.0)).xy;\n" +   // upper half: the picture
-            "  vAlpha = (uSt * vec4(aUv.x, aUv.y * 0.5, 0.0, 1.0)).xy;\n" +         // lower half: its transparency
+            "  vColor = (uSt * vec4(aUv.x, 0.3355 + aUv.y * 0.6645, 0.0, 1.0)).xy;\n" +  // upper two thirds: the picture
+            "  vAlpha = (uSt * vec4(aUv.x, aUv.y * 0.3312, 0.0, 1.0)).xy;\n" +          // lower third: its transparency
             "}\n";
     private static final String FS =
             "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float;\n" +
             "uniform samplerExternalOES uTex;\n" +
             "uniform float uFade;\n" +
+            "uniform float uWhite;\n" +
             "varying vec2 vColor;\n" +
             "varying vec2 vAlpha;\n" +
             "void main() {\n" +
-            "  vec3 c = texture2D(uTex, vColor).rgb;\n" +
+            "  vec3 c = mix(texture2D(uTex, vColor).rgb, vec3(1.0), uWhite);\n" +
             "  float a = clamp((texture2D(uTex, vAlpha).r - 0.06) / 0.94, 0.0, 1.0) * uFade;\n" +  // (the codec's near-black isn't drawn)
             "  gl_FragColor = vec4(c * a, a);\n" +                                       // premultiplied, as the view composes
             "}\n";
@@ -59,16 +61,22 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
     private EGLDisplay mDisplay = EGL14.EGL_NO_DISPLAY;
     private EGLContext mContext = EGL14.EGL_NO_CONTEXT;
     private EGLSurface mSurface = EGL14.EGL_NO_SURFACE;
-    private int mProgram, mTex, mPosLoc, mUvLoc, mStLoc, mFadeLoc;
+    private int mProgram, mTex, mPosLoc, mUvLoc, mStLoc, mFadeLoc, mWhiteLoc;
     private SurfaceTexture mVideoTexture;
     private Surface mVideoSurface;
     private MediaPlayer mPlayer;
     private final float[] mSt = new float[16];
     private FloatBuffer mQuad;
-    private volatile File mPending;
-    private volatile float mFadeTarget = 1f;
-    private float mFade = 0f;
-    private long mLastDraw;
+    private volatile String mPending;
+    /** the next block when one ends (see Dancers.next) */
+    private volatile java.util.concurrent.Callable<String> mNext;
+    // the change of block: OUT (the one there flashes white and goes), then IN (the next one: a white silhouette, then its colours)
+    private static final int NONE = 0, OUT = 1, WAIT = 2, IN = 3;
+    private static final long OUT_MS = 200, IN_MS = 420;
+    private int mPhase = NONE;
+    private long mPhaseAt;
+    private float mFade = 0f, mWhite = 0f;
+    private boolean mHasFrame;
 
     public DancerView(Context context) {
         super(context);
@@ -76,10 +84,23 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         setSurfaceTextureListener(this);
     }
 
-    /** this dancer from now on (fades the one there out first); null: none */
-    public void play(File video) {
-        mPending = video;
-        if (mGl != null) mGl.post(this::switchIfPending);
+    /** the dancers one block after the other: this one now (after the change), then the ones next gives */
+    public void play(String asset, java.util.concurrent.Callable<String> next) {
+        mNext = next;
+        mPending = asset;
+        if (mGl != null) mGl.post(this::beginChange);
+    }
+
+    /** another block now (e.g. the piece behind changed) */
+    public void change() {
+        java.util.concurrent.Callable<String> next = mNext;
+        if (next == null) return;
+        try {
+            mPending = next.call();
+        } catch (Exception e) {
+            return;
+        }
+        if (mGl != null) mGl.post(this::beginChange);
     }
 
     // ------------------------------------------------------------------------------------------------------------------ GL thread
@@ -92,7 +113,7 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         mGl.post(() -> {
             try {
                 setUpGl(st);
-                switchIfPending();
+                beginChange();
             } catch (Throwable t) {
                 Log.e(TAG, "gl: " + t);
             }
@@ -125,37 +146,87 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
     public void onSurfaceTextureUpdated(SurfaceTexture st) {
     }
 
-    private void switchIfPending() {
-        File next = mPending;
-        if (next == null || mGl == null) return;
-        if (mPlayer != null && mFade > 0.02f) {
-            // the one there fades out first, then this one
-            mFadeTarget = 0f;
-            mGl.postDelayed(this::switchIfPending, 60);
+    /** (GL thread) the change begins: the one there goes first, if there's one */
+    private void beginChange() {
+        if (mPending == null || mGl == null) return;
+        if (mPlayer != null && mHasFrame && mPhase != OUT) {
+            mPhase = OUT;
+            mPhaseAt = android.os.SystemClock.uptimeMillis();
+            animate();
+            return;
+        }
+        if (mPhase != OUT) openPending();
+    }
+
+    /** (GL thread) the next block opened; IN begins at its first frame */
+    private void openPending() {
+        String next = mPending;
+        mPending = null;
+        releasePlayer();
+        mHasFrame = false;
+        mPhase = WAIT;
+        mFade = 0f;
+        if (next == null) {
             drawFrame(false);
             return;
         }
-        mPending = null;
-        releasePlayer();
         try {
             MediaPlayer p = new MediaPlayer();
-            p.setDataSource(next.getPath());
+            android.content.res.AssetFileDescriptor fd = getContext().getAssets().openFd(next);
+            p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+            fd.close();
             p.setSurface(mVideoSurface);
-            p.setLooping(true);
             p.setVolume(0f, 0f);
-            p.setOnPreparedListener(mp -> {
-                mFadeTarget = 1f;
-                mp.start();
+            p.setOnPreparedListener(MediaPlayer::start);
+            // a block done: the next one (as in a mashup)
+            p.setOnCompletionListener(mp -> {
+                if (mp == mPlayer) change();
             });
             p.setOnErrorListener((mp, what, extra) -> {
-                Log.w(TAG, "dancer " + next.getName() + ": " + what + "/" + extra);
+                Log.w(TAG, "dancer " + next + ": " + what + "/" + extra);
+                if (mp == mPlayer) {
+                    Handler gl = mGl;
+                    if (gl != null) gl.postDelayed(this::change, 500);
+                }
                 return true;
             });
             mPlayer = p;
             p.prepareAsync();
         } catch (Exception e) {
-            Log.w(TAG, "dancer " + next.getName() + ": " + e);
+            Log.w(TAG, "dancer " + next + ": " + e);
         }
+    }
+
+    /** (GL thread) the change drawn on, frame by frame, while there's one */
+    private void animate() {
+        Handler gl = mGl;
+        if (gl == null) return;
+        long t = android.os.SystemClock.uptimeMillis() - mPhaseAt;
+        if (mPhase == OUT) {
+            float k = Math.min(1f, t / (float) OUT_MS);
+            mWhite = Math.min(1f, k * 2f);                  // white first,
+            mFade = 1f - Math.max(0f, (k - 0.35f) / 0.65f);   // then gone
+            drawFrame(false);
+            if (k >= 1f) {
+                openPending();
+                return;
+            }
+        } else if (mPhase == IN) {
+            float k = Math.min(1f, t / (float) IN_MS);
+            mFade = Math.min(1f, k * 3f);                   // the white silhouette comes,
+            float w = Math.max(0f, (k - 0.3f) / 0.7f);       // then its colours
+            mWhite = 1f - w * w * (3f - 2f * w);
+            drawFrame(false);
+            if (k >= 1f) {
+                mPhase = NONE;
+                mWhite = 0f;
+                mFade = 1f;
+                return;
+            }
+        } else {
+            return;
+        }
+        gl.postDelayed(this::animate, 16);
     }
 
     private void releasePlayer() {
@@ -188,6 +259,7 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         mUvLoc = GLES20.glGetAttribLocation(mProgram, "aUv");
         mStLoc = GLES20.glGetUniformLocation(mProgram, "uSt");
         mFadeLoc = GLES20.glGetUniformLocation(mProgram, "uFade");
+        mWhiteLoc = GLES20.glGetUniformLocation(mProgram, "uWhite");
         float[] quad = {-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1};
         mQuad = ByteBuffer.allocateDirect(quad.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         mQuad.put(quad).position(0);
@@ -223,11 +295,18 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         } catch (Exception e) {
             return;
         }
-        // the fade follows the time (0.4 s), whatever the frame rate
-        long now = android.os.SystemClock.uptimeMillis();
-        float step = mLastDraw == 0 ? 0.1f : Math.min(1f, (now - mLastDraw) / 400f);
-        mLastDraw = now;
-        mFade = mFade < mFadeTarget ? Math.min(mFadeTarget, mFade + step) : Math.max(mFadeTarget, mFade - step);
+        if (newFrame && !mHasFrame) {
+            mHasFrame = true;
+            if (mPhase == WAIT) {
+                // the block's first frame: it comes in (a white silhouette, then its colours)
+                mPhase = IN;
+                mPhaseAt = android.os.SystemClock.uptimeMillis();
+                mFade = 0f;
+                mWhite = 1f;
+                Handler gl = mGl;
+                if (gl != null) gl.post(this::animate);
+            }
+        }
 
         int w = getWidth(), h = getHeight();
         GLES20.glViewport(0, 0, w, h);
@@ -237,6 +316,7 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTex);
         GLES20.glUniformMatrix4fv(mStLoc, 1, false, mSt, 0);
         GLES20.glUniform1f(mFadeLoc, mFade);
+        GLES20.glUniform1f(mWhiteLoc, mWhite);
         mQuad.position(0);
         GLES20.glVertexAttribPointer(mPosLoc, 2, GLES20.GL_FLOAT, false, 16, mQuad);
         GLES20.glEnableVertexAttribArray(mPosLoc);
@@ -245,10 +325,6 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         GLES20.glEnableVertexAttribArray(mUvLoc);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
         EGL14.eglSwapBuffers(mDisplay, mSurface);
-        // fading while the video stands (paused, between two): drawn on till it's done
-        if (Math.abs(mFade - mFadeTarget) > 0.001f && mGl != null) {
-            mGl.postDelayed(() -> drawFrame(false), 30);
-        }
     }
 
     private void tearDownGl() {

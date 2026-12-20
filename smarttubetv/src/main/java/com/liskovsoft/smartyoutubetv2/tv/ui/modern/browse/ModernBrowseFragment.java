@@ -835,8 +835,9 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         if (!isFullPreview()) return false;
         int k = e.getKeyCode();
         if (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
-                || k == android.view.KeyEvent.KEYCODE_VOLUME_MUTE || k == android.view.KeyEvent.KEYCODE_HOME) {
-            return false;
+                || k == android.view.KeyEvent.KEYCODE_VOLUME_MUTE || k == android.view.KeyEvent.KEYCODE_HOME
+                || k == android.view.KeyEvent.KEYCODE_1 || k == android.view.KeyEvent.KEYCODE_NUMPAD_1) {
+            return false;       // (1: the dancers on/off, see ModernBrowseActivity)
         }
         if (e.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
         switch (k) {
@@ -886,7 +887,18 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         if (group == null || group.getWidth() == 0 || mTopBar.getWidth() == 0) return;
         float dp = getResources().getDisplayMetrics().density;
         int groupRight = (int) (group.getRight() + group.getTranslationX());
-        int width = mTopBar.getWidth() - groupRight - (int) (NOW_PLAYING_END_DP * dp) - (int) (32 * dp);
+        // the dancer (an experiment, see Dancers) at its right: room for it
+        int endDp = NOW_PLAYING_END_DP + (com.liskovsoft.smartyoutubetv2.common.offline.Dancers.isOn(getContext())
+                && com.liskovsoft.smartyoutubetv2.common.offline.Dancers.any(getContext()) ? 52 : 0);
+        if (mNowPlaying.getParent() instanceof ViewGroup) {
+            ViewGroup bar = (ViewGroup) mNowPlaying.getParent();
+            if (bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams
+                    && ((ViewGroup.MarginLayoutParams) bar.getLayoutParams()).getMarginEnd() != (int) (endDp * dp)) {
+                ((ViewGroup.MarginLayoutParams) bar.getLayoutParams()).setMarginEnd((int) (endDp * dp));
+                bar.requestLayout();
+            }
+        }
+        int width = mTopBar.getWidth() - groupRight - (int) (endDp * dp) - (int) (32 * dp);
         // in the corner: a small place (up to 160 dp), never into the search box: without room (the sidebar open) it's hidden
         boolean noRoom = mRailOpen || width < (int) (100 * dp);
         if (noRoom != mNowPlayingNoRoom) {
@@ -920,6 +932,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         ViewGroup bar = (ViewGroup) logo.getParent();
         com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView tv = new com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView(getContext());
         tv.setFocusable(false);     // till a piece plays (see mNowPlayingTick)
+        tv.setTag("ee_now_playing");    // (the dancer stands beside it, see BackdropClips)
         float dp = getResources().getDisplayMetrics().density;
         tv.setTextSizeSp(14);
         // the whole title runs through without stopping (see TickerView)

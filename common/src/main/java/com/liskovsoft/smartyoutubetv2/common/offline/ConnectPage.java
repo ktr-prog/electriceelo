@@ -33,9 +33,9 @@ public final class ConnectPage implements ErrorFragmentData {
     /** a phone connected or left (see RemoteController) */
     /** the phone's connection as it is now (see RemoteController): the page changes with it (the code back when it's gone) */
     public static void setConnected(boolean connected, String device) {
-        boolean changed = sConnected != connected;
+        boolean changed = sConnected != connected || (connected && !android.text.TextUtils.equals(sDevice, device));
         sConnected = connected;
-        if (device != null || !connected) sDevice = device;
+        sDevice = connected ? device : null;
         Context app = sApp;
         if (changed && app != null) {
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
@@ -111,7 +111,7 @@ public final class ConnectPage implements ErrorFragmentData {
 
     /** connected now (in this run of the app: a phone that left, or was gone at the start, shows the code again) */
     private boolean isConnected() {
-        return sConnected;
+        return sConnected && !android.text.TextUtils.isEmpty(sDevice);     // no phone's name: not connected
     }
 
     @Override

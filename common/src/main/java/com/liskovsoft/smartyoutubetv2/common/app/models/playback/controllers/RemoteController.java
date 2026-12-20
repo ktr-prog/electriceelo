@@ -406,10 +406,11 @@ public class RemoteController extends BasePlayerController implements OnDataChan
 
         Log.d(TAG, "Is remote connected: %s, command type: %s", mConnected, command.getType());
 
-        // Electric Eel (Oma & Opa): anything from the phone says it's there; only its leaving says it's gone (the Verbinden page)
+        // Electric Eel (Oma & Opa): a phone is there only when it says so with its name (the lounge's own messages, which come without
+        // any phone, have none); its leaving says it's gone (the Verbinden page)
         if (command.getType() == Command.TYPE_DISCONNECTED) {
             com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.setConnected(false, null);
-        } else if (command.getType() != Command.TYPE_UNDEFINED && command.getType() != Command.TYPE_UPDATE_PLAYLIST) {
+        } else if (command.getType() == Command.TYPE_CONNECTED && !android.text.TextUtils.isEmpty(command.getDeviceName())) {
             com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.setConnected(true, command.getDeviceName());
         }
 
@@ -582,7 +583,6 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 //}
                 registerVolumeObserver();
                 mRemoteControlData.setConnectedBefore(true);
-                com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.setConnected(true, command.getDeviceName());
                 break;
             case Command.TYPE_DISCONNECTED:
                 // NOTE: there are possible false calls when mobile client unloaded from the memory.

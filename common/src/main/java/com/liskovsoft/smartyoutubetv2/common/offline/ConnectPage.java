@@ -23,6 +23,7 @@ public final class ConnectPage implements ErrorFragmentData {
 
     public ConnectPage(Context context) {
         mContext = context.getApplicationContext();
+        sApp = mContext;
         // the code there stays (a new one only by the refresh button, see onAction): not a new one each time the page is shown
         if (sCode == null) {
             loadCode();
@@ -30,10 +31,23 @@ public final class ConnectPage implements ErrorFragmentData {
     }
 
     /** a phone connected or left (see RemoteController) */
+    /** the phone's connection as it is now (see RemoteController): the page changes with it (the code back when it's gone) */
     public static void setConnected(boolean connected, String device) {
+        boolean changed = sConnected != connected;
         sConnected = connected;
-        sDevice = device;
+        if (device != null || !connected) sDevice = device;
+        Context app = sApp;
+        if (changed && app != null) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    BrowsePresenter.instance(app).reshowError(SECTION_ID, new ConnectPage(app));
+                } catch (Exception ignored) {
+                }
+            });
+        }
     }
+
+    private static Context sApp;
 
     private void loadCode() {
         if (sCodeAction != null && !sCodeAction.isDisposed()) {
@@ -95,8 +109,9 @@ public final class ConnectPage implements ErrorFragmentData {
         return sCode != null ? formatCode(sCode) : "…";
     }
 
+    /** connected now (in this run of the app: a phone that left, or was gone at the start, shows the code again) */
     private boolean isConnected() {
-        return sConnected || RemoteControlData.instance(mContext).isConnectedBefore();
+        return sConnected;
     }
 
     @Override

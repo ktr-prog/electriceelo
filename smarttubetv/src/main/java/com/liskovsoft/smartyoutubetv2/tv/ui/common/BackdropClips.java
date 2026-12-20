@@ -178,6 +178,12 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         return true;
     }
 
+    /** the start screen's pieces are on (one playing, or the next on its way) */
+    public static boolean isRunning() {
+        BackdropClips b = sShown.get();
+        return b != null && b.mRunning && !b.mQuiet;
+    }
+
     public static boolean isFull() {
         BackdropClips b = sShown.get();
         return b != null && b.mFull;

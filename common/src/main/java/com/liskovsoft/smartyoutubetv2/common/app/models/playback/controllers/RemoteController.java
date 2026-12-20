@@ -406,6 +406,13 @@ public class RemoteController extends BasePlayerController implements OnDataChan
 
         Log.d(TAG, "Is remote connected: %s, command type: %s", mConnected, command.getType());
 
+        // Electric Eel (Oma & Opa): anything from the phone says it's there; only its leaving says it's gone (the Verbinden page)
+        if (command.getType() == Command.TYPE_DISCONNECTED) {
+            com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.setConnected(false, null);
+        } else if (command.getType() != Command.TYPE_UNDEFINED && command.getType() != Command.TYPE_UPDATE_PLAYLIST) {
+            com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.setConnected(true, command.getDeviceName());
+        }
+
         switch (command.getType()) {
             case Command.TYPE_OPEN_VIDEO:
                 if (!mRemoteControlData.isConnectedBefore()) {

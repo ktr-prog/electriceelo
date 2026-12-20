@@ -805,6 +805,21 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         return true;
     }
 
+    private void tryFullPreview(int triesLeft, String id) {
+        mHandler.postDelayed(() -> {
+            if (getContext() == null || !isResumed()) return;
+            if (enterFullPreview()) return;
+            if (triesLeft > 1) {
+                tryFullPreview(triesLeft - 1, id);
+                return;
+            }
+            // (it never got ready: the player, as before)
+            com.liskovsoft.smartyoutubetv2.common.app.models.data.Video video =
+                    com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.toVideo(getContext(), id);
+            com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(getContext()).openVideo(video);
+        }, 100);
+    }
+
     private void showFullBar() {
         if (mFullBar == null) return;
         mFullBar.animate().cancel();
@@ -922,8 +937,13 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             if (id == null || getContext() == null) {
                 return;
             }
-            // the piece goes on as the video itself, where it is (nothing stops, nothing loads): the menus fade away over it
+            // the piece goes on as the video itself, where it is (nothing stops, nothing loads): the menus fade away over it. Not
+            // ready this very moment (between two pieces, its first frame not yet there): tried again for up to 2 s before the player
             if (enterFullPreview()) {
+                return;
+            }
+            if (com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.isRunning()) {
+                tryFullPreview(20, id);
                 return;
             }
             com.liskovsoft.smartyoutubetv2.common.app.models.data.Video video =

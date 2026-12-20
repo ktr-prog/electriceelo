@@ -12,7 +12,7 @@ import androidx.annotation.Nullable;
 /**
  * Electric Eel (Oma & Opa): one line of text that runs through without stopping (a long one, again and again, no pause at its
  * start), and a new text takes the place of the one before: it fades in where the old one fades out, the running goes on where it
- * was (no jump to the start). A text that fits stands still, at the right.
+ * was (no jump to the start). A text that fits stands still, in the middle of the box.
  */
 public class TickerView extends View {
     private static final float SPEED_DP_S = 36f;
@@ -86,7 +86,7 @@ public class TickerView extends View {
         canvas.clipRect(left, 0, right, getHeight());
         boolean runs = textWidth > width;
         if (!runs) {
-            canvas.drawText(text, right - textWidth, y, mPaint);
+            canvas.drawText(text, left + (width - textWidth) / 2f, y, mPaint);
         } else {
             float span = textWidth + GAP_DP * mDp;
             float x = left - (mOffset % span);

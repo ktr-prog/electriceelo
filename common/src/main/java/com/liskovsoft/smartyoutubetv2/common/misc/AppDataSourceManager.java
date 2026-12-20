@@ -56,6 +56,12 @@ public class AppDataSourceManager {
             }
         }, R.drawable.settings_network));
 
+        // Electric Eel (Oma & Opa), an experiment: the dancers over the start screen (see Dancers) on/off
+        settingItems.add(new SettingsItem("Tänzer an/aus", () -> {
+            boolean on = com.liskovsoft.smartyoutubetv2.common.offline.Dancers.toggle(context);
+            com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(context, on ? "Tänzer an" : "Tänzer aus");
+        }, R.drawable.settings_music_autoplay));
+
         settingItems.add(new SettingsItem(
                 context.getString(R.string.settings_accounts), () -> AccountSettingsPresenter.instance(context).show(), R.drawable.settings_account));
         settingItems.add(new SettingsItem(

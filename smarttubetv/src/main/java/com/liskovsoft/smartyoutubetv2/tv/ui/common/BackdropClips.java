@@ -319,6 +319,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     }
 
     public void stop() {
+        removeDancer();         // (its video not decoded on behind another screen)
         mQuiet = false;
         ++mGen;
         MusicBed.want(mActivity, "browse", false);
@@ -411,6 +412,60 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         content.addView(mVeil, 2, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    // ------------------------------------------------------------------------- the dancers (an experiment, see Dancers, DancerView)
+
+    private DancerView mDancer;
+
+    static {
+        com.liskovsoft.smartyoutubetv2.common.offline.Dancers.sChanged = BackdropClips::dancersChanged;
+    }
+
+    /** a dancer over the pieces, if they're on and there are any; next: another one */
+    private void showDancer(boolean next) {
+        if (!com.liskovsoft.smartyoutubetv2.common.offline.Dancers.isOn(mActivity)) {
+            removeDancer();
+            return;
+        }
+        if (mDancer != null && !next) return;
+        File video = com.liskovsoft.smartyoutubetv2.common.offline.Dancers.next(mActivity);
+        if (video == null) {
+            removeDancer();
+            return;
+        }
+        if (mDancer == null) {
+            ViewGroup content = mActivity.findViewById(android.R.id.content);
+            if (content == null || mVeil == null) return;
+            // at the right, standing on the bottom, two thirds of the screen high; over the piece and its veil, under the menus
+            int h = (int) (content.getHeight() > 0 ? content.getHeight() * 0.66f : mActivity.getResources().getDisplayMetrics().heightPixels * 0.66f);
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(h, h,
+                    android.view.Gravity.BOTTOM | android.view.Gravity.END);
+            lp.setMarginEnd((int) (mActivity.getResources().getDisplayMetrics().density * 24));
+            mDancer = new DancerView(mActivity);
+            mDancer.setFocusable(false);
+            content.addView(mDancer, content.indexOfChild(mVeil) + 1, lp);
+        }
+        mDancer.play(video);
+    }
+
+    private void removeDancer() {
+        DancerView d = mDancer;
+        mDancer = null;
+        if (d != null && d.getParent() instanceof ViewGroup) {
+            ((ViewGroup) d.getParent()).removeView(d);
+        }
+    }
+
+    /** the key or the settings: the dancers on or off at once */
+    public static void dancersChanged() {
+        BackdropClips b = sShown.get();
+        if (b == null) return;
+        if (com.liskovsoft.smartyoutubetv2.common.offline.Dancers.isOn(b.mActivity)) {
+            if (b.mRunning) b.showDancer(true);
+        } else {
+            b.removeDancer();
+        }
+    }
+
     /** the first piece after the app starts: a moment later, the screen first (its first frames and cards come quicker) */
     private static boolean sWarm;
 
@@ -465,6 +520,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private int mGen;
 
     private void play(File f, MediaPlayer p) {
+        showDancer(true);       // a new piece: a new dancer (the experiment, see Dancers)
         mPlayer = p;
         mVolumeNow = 0f;
         try {

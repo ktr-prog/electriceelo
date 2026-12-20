@@ -23,8 +23,7 @@ import java.nio.FloatBuffer;
 
 /**
  * Electric Eel (Oma & Opa), an experiment (see Dancers): a Just Dance dancer over the start screen, one mashup block after the other.
- * A block's video is alpha-packed (the picture in the upper two thirds, its transparency as grey in the lower third, at half height),
- * decoded by the hardware and put together on the GPU: only the figure and its reflection are drawn, never the background. Silent.
+ * Its video is alpha-packed (the picture in the upper half, its transparency as grey in the lower half), decoded by the hardware and put together on the GPU: only the figure and its reflection are drawn, never the background. Silent.
  * Between two blocks, as in the game's mashups: the dancer flashes white and goes, the next one comes in as a white silhouette and takes
  * on its colours.
  */
@@ -39,8 +38,8 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
             "varying vec2 vAlpha;\n" +
             "void main() {\n" +
             "  gl_Position = vec4(aPos, 0.0, 1.0);\n" +
-            "  vColor = (uSt * vec4(aUv.x, 0.3355 + aUv.y * 0.6645, 0.0, 1.0)).xy;\n" +  // upper two thirds: the picture
-            "  vAlpha = (uSt * vec4(aUv.x, aUv.y * 0.3312, 0.0, 1.0)).xy;\n" +          // lower third: its transparency
+            "  vColor = (uSt * vec4(aUv.x, 0.502 + aUv.y * 0.498, 0.0, 1.0)).xy;\n" +   // upper half: the picture
+            "  vAlpha = (uSt * vec4(aUv.x, aUv.y * 0.498, 0.0, 1.0)).xy;\n" +           // lower half: its transparency
             "}\n";
     private static final String FS =
             "#extension GL_OES_EGL_image_external : require\n" +
@@ -172,9 +171,14 @@ public class DancerView extends TextureView implements TextureView.SurfaceTextur
         }
         try {
             MediaPlayer p = new MediaPlayer();
-            android.content.res.AssetFileDescriptor fd = getContext().getAssets().openFd(next);
-            p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
-            fd.close();
+            if (next.startsWith(com.liskovsoft.smartyoutubetv2.common.offline.Dancers.ASSET)) {
+                android.content.res.AssetFileDescriptor fd = getContext().getAssets().openFd(
+                        next.substring(com.liskovsoft.smartyoutubetv2.common.offline.Dancers.ASSET.length()));
+                p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                fd.close();
+            } else {
+                p.setDataSource(next);
+            }
             p.setSurface(mVideoSurface);
             p.setVolume(0f, 0f);
             p.setOnPreparedListener(MediaPlayer::start);

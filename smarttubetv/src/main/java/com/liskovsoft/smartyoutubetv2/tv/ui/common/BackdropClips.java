@@ -11,7 +11,6 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
-import android.view.TextureView;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
@@ -164,7 +163,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         b.mFull = true;
         b.mFullAt = SystemClock.uptimeMillis();
         b.mOnFullEnd = onEnd;
-        b.enterStage();         // with a dancer: on stage, the piece blurred (see Dancers)
+        b.enterStage();         // with a dancer: it goes to the middle under a disco ball (see Dancers)
         if (b.mVeil != null) {
             b.mVeil.animate().cancel();
             b.mVeil.animate().alpha(0f).setDuration(400).start();
@@ -421,9 +420,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     // ------------------------------------------------------------------------- the dancers (an experiment, see Dancers, DancerView)
 
     private DancerView mDancer;
-    private Spotlight mSpot;
-    private TextureView mBlurView;           // the piece, blurred, while a dancer is on stage (see enterStage)
-    private Surface mBlurSurface;
+    private DiscoBall mBall;                 // over the dancer while it's in the middle (see enterStage)
     private boolean mOnStage;
 
     static {
@@ -435,7 +432,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                 && com.liskovsoft.smartyoutubetv2.common.offline.Dancers.any(mActivity);
     }
 
-    /** the dancers on, if they're wanted (a new piece: the next block, as a mashup changes) */
+    /** the dancers on, if they're wanted (a new piece: a new dancer) */
     private void showDancer(boolean change) {
         if (!dancersWanted()) {
             removeDancer();
@@ -447,41 +444,28 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         }
         ViewGroup content = mActivity.findViewById(android.R.id.content);
         if (content == null || mVeil == null) return;
-        // the stage's light (only seen on stage) and the dancer: over the piece and its veil, under the menus
-        mSpot = new Spotlight(mActivity);
-        mSpot.setAlpha(0f);
-        content.addView(mSpot, content.indexOfChild(mVeil) + 1,
-                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        int[] size = stageSize(content);
+        // over the piece and its veil, under the menus; its view big (as in the middle), square as the dancers' picture
+        int side = stageSide(content);
         mDancer = new DancerView(mActivity);
         mDancer.setFocusable(false);
         mDancer.setPivotX(0f);
         mDancer.setPivotY(0f);
-        content.addView(mDancer, content.indexOfChild(mSpot) + 1, new android.widget.FrameLayout.LayoutParams(size[0], size[1]));
+        content.addView(mDancer, content.indexOfChild(mVeil) + 1, new android.widget.FrameLayout.LayoutParams(side, side));
         placeDancer(false);
         Context ctx = mActivity.getApplicationContext();
         mDancer.play(com.liskovsoft.smartyoutubetv2.common.offline.Dancers.next(ctx),
                 () -> com.liskovsoft.smartyoutubetv2.common.offline.Dancers.next(ctx));
-        // the start screen's title gives it room (see ModernBrowseFragment#fitNowPlaying)
-        content.post(() -> placeDancer(false));
+        content.post(() -> placeDancer(false));     // (the title's place known once laid out)
     }
 
-    /** the dancer's view: big (as on stage), 5:3 as the blocks' picture */
-    private int[] stageSize(ViewGroup content) {
-        int w = content.getWidth() > 0 ? content.getWidth() : mActivity.getResources().getDisplayMetrics().widthPixels;
+    private int stageSide(ViewGroup content) {
         int h = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        int vh = (int) (h * 0.80f);
-        int vw = vh * 640 / 384;
-        if (vw > w) {
-            vw = w;
-            vh = vw * 384 / 640;
-        }
-        return new int[] {vw, vh};
+        return (int) (h * 0.86f);
     }
 
     /**
-     * The dancer's place: on the start screen small, at the right, at the height of the title that runs there; on stage big, in the
-     * middle, standing near the bottom. Moved by scale and translation (its view keeps its size: no new layout while it moves).
+     * The dancer's place: on the start screen at the bottom right, under the middle of the title box that runs at the top right; in
+     * full view big, in the middle. Moved by scale and translation (its view keeps its size: no new layout while it moves).
      */
     private void placeDancer(boolean animated) {
         DancerView d = mDancer;
@@ -490,34 +474,28 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         float dp = mActivity.getResources().getDisplayMetrics().density;
         int cw = content.getWidth() > 0 ? content.getWidth() : mActivity.getResources().getDisplayMetrics().widthPixels;
         int ch = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        int vw = d.getLayoutParams().width, vh = d.getLayoutParams().height;
+        int side = d.getLayoutParams().width;
         float scale, tx, ty;
         if (mOnStage) {
             scale = 1f;
-            tx = (cw - vw) / 2f;
-            ty = ch - vh - ch * 0.03f;
-            if (mSpot != null) {
-                // the floor: the feet stand at about 86 % of the picture's height
-                mSpot.setStage(cw / 2f, ty + vh * 0.86f, vh * 0.75f);
-            }
+            tx = (cw - side) / 2f;
+            ty = ch - side - ch * 0.02f;
         } else {
-            float small = 92 * dp;                   // the view's height: the figure about 70 dp
-            scale = small / vh;
-            float cy = 44 * dp;                       // the title's middle, if it can't be found
+            scale = (ch * 0.36f) / side;             // a third of the screen high
+            float cx = cw - 28 * dp - 80 * dp;        // the title box's middle, if it can't be found
             View title = content.findViewWithTag("ee_now_playing");
-            if (title != null && title.getHeight() > 0) {
+            if (title != null && title.getWidth() > 0) {
                 int[] a = new int[2], b = new int[2];
                 title.getLocationInWindow(a);
                 content.getLocationInWindow(b);
-                cy = a[1] - b[1] + title.getHeight() / 2f;
+                cx = a[0] - b[0] + title.getWidth() / 2f;
             }
-            float cx = cw - 28 * dp - 24 * dp;          // right of the title (it keeps clear, see ModernBrowseFragment)
-            tx = cx - vw * scale / 2f;
-            ty = cy - vh * scale * 0.52f;              // the figure's middle on the title's
+            tx = cx - side * scale / 2f;
+            ty = ch - side * scale;                   // standing on the bottom edge
         }
         if (animated) {
             d.animate().cancel();
-            d.animate().scaleX(scale).scaleY(scale).translationX(tx).translationY(ty).setDuration(480)
+            d.animate().scaleX(scale).scaleY(scale).translationX(tx).translationY(ty).setDuration(520)
                     .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
         } else {
             d.setScaleX(scale);
@@ -527,107 +505,43 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         }
     }
 
-    /** the piece as the whole video with a dancer: the dancer to the middle, the light on, the piece blurred behind */
+    /** the piece as the whole video with a dancer: the dancer to the middle, a disco ball over it */
     private void enterStage() {
         if (mDancer == null || mOnStage) return;
         mOnStage = true;
         placeDancer(true);
-        if (mSpot != null) {
-            mSpot.animate().cancel();
-            mSpot.animate().alpha(1f).setDuration(500).start();
+        ViewGroup content = mActivity.findViewById(android.R.id.content);
+        if (content != null && mBall == null) {
+            mBall = new DiscoBall(mActivity);
+            mBall.setAlpha(0f);
+            content.addView(mBall, content.indexOfChild(mDancer),
+                    new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        blurPiece(true);
+        if (mBall != null) {
+            mBall.animate().cancel();
+            mBall.animate().alpha(1f).setDuration(600).start();
+        }
     }
 
     private void leaveStage() {
         if (!mOnStage) return;
         mOnStage = false;
         placeDancer(true);
-        if (mSpot != null) {
-            mSpot.animate().cancel();
-            mSpot.animate().alpha(0f).setDuration(400).start();
-        }
-        blurPiece(false);
-    }
-
-    /**
-     * The piece blurred (Android 12 and later): its frames go into a TextureView (blurred by the system) over its SurfaceView for the
-     * while (a SurfaceView can't be blurred); back to the SurfaceView after.
-     */
-    private void blurPiece(boolean on) {
-        if (android.os.Build.VERSION.SDK_INT < 31) return;
-        ViewGroup content = mActivity.findViewById(android.R.id.content);
-        if (content == null || mView == null) return;
-        if (on) {
-            if (mBlurView != null) return;
-            TextureView tv = new TextureView(mActivity);
-            tv.setFocusable(false);
-            mBlurView = tv;
-            tv.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
-                @Override
-                public void onSurfaceTextureAvailable(@NonNull android.graphics.SurfaceTexture st, int w, int h) {
-                    if (mBlurView != tv) return;
-                    mBlurSurface = new Surface(st);
-                    MediaPlayer p = mPlayer;
-                    try {
-                        if (p != null) p.setSurface(mBlurSurface);
-                    } catch (Exception ignored) {
-                    }
-                    // the blur grows (0.5 s)
-                    android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(1f, 28f * mActivity.getResources().getDisplayMetrics().density);
-                    va.setDuration(500);
-                    va.addUpdateListener(a -> {
-                        float r = (float) a.getAnimatedValue();
-                        tv.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP));
-                    });
-                    va.start();
-                }
-
-                @Override
-                public void onSurfaceTextureSizeChanged(@NonNull android.graphics.SurfaceTexture st, int w, int h) {
-                }
-
-                @Override
-                public boolean onSurfaceTextureDestroyed(@NonNull android.graphics.SurfaceTexture st) {
-                    return true;
-                }
-
-                @Override
-                public void onSurfaceTextureUpdated(@NonNull android.graphics.SurfaceTexture st) {
-                }
-            });
-            content.addView(tv, content.indexOfChild(mView) + 1,
-                    new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        } else {
-            TextureView tv = mBlurView;
-            Surface s = mBlurSurface;
-            mBlurView = null;
-            mBlurSurface = null;
-            if (tv == null) return;
-            MediaPlayer p = mPlayer;
-            try {
-                if (p != null && mSurface != null) p.setSurface(mSurface);
-            } catch (Exception ignored) {
-            }
-            // the sharp piece back under it first, then the blurred one fades away
-            tv.animate().alpha(0f).setDuration(350).withEndAction(() -> {
-                if (tv.getParent() instanceof ViewGroup) ((ViewGroup) tv.getParent()).removeView(tv);
-                if (s != null) s.release();
+        DiscoBall ball = mBall;
+        mBall = null;
+        if (ball != null) {
+            ball.animate().cancel();
+            ball.animate().alpha(0f).setDuration(400).withEndAction(() -> {
+                if (ball.getParent() instanceof ViewGroup) ((ViewGroup) ball.getParent()).removeView(ball);
             }).start();
         }
     }
 
     private void removeDancer() {
-        if (mOnStage) {
-            mOnStage = false;
-            blurPiece(false);
-        }
+        leaveStage();
         DancerView d = mDancer;
-        Spotlight sp = mSpot;
         mDancer = null;
-        mSpot = null;
         if (d != null && d.getParent() instanceof ViewGroup) ((ViewGroup) d.getParent()).removeView(d);
-        if (sp != null && sp.getParent() instanceof ViewGroup) ((ViewGroup) sp.getParent()).removeView(sp);
     }
 
     /** the key or the settings: the dancers on or off at once */

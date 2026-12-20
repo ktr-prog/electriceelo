@@ -887,9 +887,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         if (group == null || group.getWidth() == 0 || mTopBar.getWidth() == 0) return;
         float dp = getResources().getDisplayMetrics().density;
         int groupRight = (int) (group.getRight() + group.getTranslationX());
-        // the dancer (an experiment, see Dancers) at its right: room for it
-        int endDp = NOW_PLAYING_END_DP + (com.liskovsoft.smartyoutubetv2.common.offline.Dancers.isOn(getContext())
-                && com.liskovsoft.smartyoutubetv2.common.offline.Dancers.any(getContext()) ? 52 : 0);
+        int endDp = NOW_PLAYING_END_DP;
         if (mNowPlaying.getParent() instanceof ViewGroup) {
             ViewGroup bar = (ViewGroup) mNowPlaying.getParent();
             if (bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams
@@ -932,7 +930,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         ViewGroup bar = (ViewGroup) logo.getParent();
         com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView tv = new com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView(getContext());
         tv.setFocusable(false);     // till a piece plays (see mNowPlayingTick)
-        tv.setTag("ee_now_playing");    // (the dancer stands beside it, see BackdropClips)
+        tv.setTag("ee_now_playing");    // (the dancer stands under its middle, see BackdropClips)
         float dp = getResources().getDisplayMetrics().density;
         tv.setTextSizeSp(14);
         // the whole title runs through without stopping (see TickerView)

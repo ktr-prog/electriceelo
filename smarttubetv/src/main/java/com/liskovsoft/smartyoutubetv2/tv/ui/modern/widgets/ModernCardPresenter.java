@@ -289,6 +289,12 @@ public class ModernCardPresenter extends LongClickPresenter {
         @Override
         public boolean onResourceReady(Drawable resource, Object model, Target<Drawable> target, DataSource dataSource, boolean isFirstResource) {
             mShownImages.put(mCard, new Pair<>(mImageUrl, model instanceof String ? (String) model : null));
+            // Electric Eel (Oma & Opa): the picture handed to the graphics now, off the screen's thread, not in the frame it's first
+            // drawn in (measured in the emulator: the first move down to the suggestions waited on these in its frames)
+            if (resource instanceof android.graphics.drawable.BitmapDrawable && android.os.Build.VERSION.SDK_INT >= 24) {
+                android.graphics.Bitmap b = ((android.graphics.drawable.BitmapDrawable) resource).getBitmap();
+                if (b != null) b.prepareToDraw();
+            }
 
             if (mIsHeld) {
                 mHold.ready(mCard);

@@ -32,7 +32,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private static final long CLIP_MS = 30_000;
     private static final long FADE_MS = 1_800;
     private static final float VOLUME = 0.55f;
-    private static final int VEIL = 0x8C000000;          // 55 % black over the picture
+    private static final int VEIL = 0x6B000000;          // 42 % black over the picture (the pieces seen better)
     private final Activity mActivity;
     private final Handler mUi = new Handler(Looper.getMainLooper());
     private final Random mRandom = new Random();
@@ -443,6 +443,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         new Thread(() -> {
             MediaPlayer made = new MediaPlayer();
             boolean opened;
+            float[] fill = fillOf(f);
             try {
                 made.setDataSource(f.getPath());
                 opened = true;
@@ -458,6 +459,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                     mUi.postDelayed(this::next, 300);   // that file couldn't be opened: the next one
                     return;
                 }
+                fill(fill);
                 play(f, made);
             });
         }, "backdrop-open").start();
@@ -465,11 +467,147 @@ public final class BackdropClips implements SurfaceHolder.Callback {
 
     private int mGen;
 
+    // --- the picture fills the screen: the view as big (bigger than the screen) as the picture, without the black bars in its file,
+    // covers the screen with its own shape kept; what's over goes off the edges
+
+    /** of each file: the picture's part of the frame (left, top, right, bottom as parts of 1) and the frame's width / height */
+    private static final java.util.Map<String, float[]> sFill = java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+
+    /** (off the screen's thread) the picture of the file, its black bars measured on 3 frames */
+    private static float[] fillOf(File f) {
+        float[] known = sFill.get(f.getPath());
+        if (known != null) {
+            return known;
+        }
+        float[] c = {0f, 0f, 1f, 1f, 16f / 9f};
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getPath());
+            int w = parseInt(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            int h = parseInt(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            int rot = parseInt(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+            if (rot == 90 || rot == 270) {
+                int t = w; w = h; h = t;
+            }
+            if (w > 0 && h > 0) {
+                c[4] = w / (float) h;
+            }
+            long durMs = parseInt(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+            float l = 1f, t = 1f, ri = 0f, b = 0f;
+            int seen = 0;
+            for (float part : new float[] {0.3f, 0.5f, 0.7f}) {
+                long us = (long) (durMs * part) * 1000L;
+                android.graphics.Bitmap bm = android.os.Build.VERSION.SDK_INT >= 27
+                        ? r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 192, 108)
+                        : r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (bm == null) {
+                    continue;
+                }
+                if (bm.getWidth() > 256) {
+                    android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm, 192,
+                            Math.max(1, 192 * bm.getHeight() / bm.getWidth()), true);
+                    bm.recycle();
+                    bm = small;
+                }
+                float[] box = pictureBox(bm);
+                bm.recycle();
+                if (box == null) {
+                    continue;               // a dark moment: nothing to tell from it
+                }
+                l = Math.min(l, box[0]); t = Math.min(t, box[1]); ri = Math.max(ri, box[2]); b = Math.max(b, box[3]);
+                seen++;
+            }
+            if (seen > 0) {
+                // small edges (under 2 %) kept; never more than a third off a side
+                c[0] = l < 0.02f ? 0f : Math.min(l, 0.33f);
+                c[1] = t < 0.02f ? 0f : Math.min(t, 0.33f);
+                c[2] = ri > 0.98f ? 1f : Math.max(ri, 0.67f);
+                c[3] = b > 0.98f ? 1f : Math.max(b, 0.67f);
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "fill " + f.getName() + ": " + e);
+        } finally {
+            try {
+                r.release();
+            } catch (Throwable ignored) {
+            }
+        }
+        sFill.put(f.getPath(), c);
+        return c;
+    }
+
+    private static int parseInt(String s) {
+        try {
+            return s != null ? Integer.parseInt(s.trim()) : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** the part of the frame that isn't black bars (left, top, right, bottom of 1), null when it's all dark */
+    private static float[] pictureBox(android.graphics.Bitmap bm) {
+        int w = bm.getWidth(), h = bm.getHeight();
+        int[] px = new int[w * h];
+        bm.getPixels(px, 0, w, 0, 0, w, h);
+        long[] col = new long[w], row = new long[h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int p = px[y * w + x];
+                int lum = (((p >> 16) & 0xFF) * 3 + ((p >> 8) & 0xFF) * 6 + (p & 0xFF)) / 10;
+                col[x] += lum;
+                row[y] += lum;
+            }
+        }
+        final int dark = 22;        // a line's average under it: a bar
+        int x0 = 0, x1 = w - 1, y0 = 0, y1 = h - 1;
+        while (x0 < w && col[x0] / h < dark) x0++;
+        while (x1 > x0 && col[x1] / h < dark) x1--;
+        while (y0 < h && row[y0] / w < dark) y0++;
+        while (y1 > y0 && row[y1] / w < dark) y1--;
+        if (x0 >= w || y0 >= h || x1 - x0 < w / 4 || y1 - y0 < h / 4) {
+            return null;
+        }
+        return new float[] {x0 / (float) w, y0 / (float) h, (x1 + 1) / (float) w, (y1 + 1) / (float) h};
+    }
+
+    /** the view sized and placed so the picture (without its bars) covers the screen with its shape kept */
+    private void fill(float[] c) {
+        if (mView == null || !(mView.getParent() instanceof View)) {
+            return;
+        }
+        View parent = (View) mView.getParent();
+        int W = parent.getWidth(), H = parent.getHeight();
+        if (W <= 0 || H <= 0 || c == null) {
+            return;
+        }
+        float cw = c[2] - c[0], ch = c[3] - c[1];
+        float aspect = c[4] * cw / ch;                 // the picture's own shape
+        float pw = Math.max(W, H * aspect), ph = pw / aspect;
+        int vw = Math.round(pw / cw), vh = Math.round(ph / ch);
+        int left = Math.round((W - pw) / 2f - c[0] * vw), top = Math.round((H - ph) / 2f - c[1] * vh);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(vw, vh);
+        lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+        lp.leftMargin = left;
+        lp.topMargin = top;
+        ViewGroup.LayoutParams now = mView.getLayoutParams();
+        if (now instanceof android.widget.FrameLayout.LayoutParams) {
+            android.widget.FrameLayout.LayoutParams n = (android.widget.FrameLayout.LayoutParams) now;
+            if (n.width == vw && n.height == vh && n.leftMargin == left && n.topMargin == top) {
+                return;
+            }
+        }
+        mView.setLayoutParams(lp);
+    }
+
     private void play(File f, MediaPlayer p) {
         mPlayer = p;
         mVolumeNow = 0f;
         try {
             p.setSurface(mSurface);
+            try {
+                p.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT);    // the picture over the whole view (see fill)
+            } catch (Exception ignored) {
+            }
             p.setVolume(0f, 0f);
             p.setOnPreparedListener(mp -> {
                 if (mp != mPlayer) {

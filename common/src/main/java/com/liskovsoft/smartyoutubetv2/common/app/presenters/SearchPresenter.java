@@ -102,6 +102,8 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         super.onFinish();
 
         mSearchText = null;
+        mTypedQuery = null;
+        mTypedSearched = null;
         mUploadDateOptions = 0;
         mDurationOptions = 0;
         mTypeOptions = 0;
@@ -210,6 +212,11 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
 
     private void loadSearchResult(String searchText) {
         Log.d(TAG, "Start search for '%s'", searchText);
+        // (what's searched now: typing on from it searches the new words, the same ones aren't searched twice)
+        if (searchText != null) {
+            mTypedQuery = searchText.trim();
+            mTypedSearched = mTypedQuery;
+        }
 
         disposeActions();
         getView().showProgressBar(true);
@@ -390,6 +397,11 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         }
 
         // Electric Eel (Oma & Opa): no voice search
+        // what was typed the last time forgotten: the same words typed again are searched again (they weren't: "already searched",
+        // nothing came till a suggestion was pressed)
+        com.liskovsoft.smartyoutubetv2.common.utils.Utils.removeCallbacks(mTypedSearch);
+        mTypedQuery = null;
+        mTypedSearched = null;
         getView().startSearch(mSearchText);
 
         // and before anything is searched: all saved videos, the ones played most first

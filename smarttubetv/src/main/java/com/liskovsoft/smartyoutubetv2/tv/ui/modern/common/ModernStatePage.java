@@ -168,8 +168,8 @@ public final class ModernStatePage {
         }
 
         final int textSp = 24;
-        // "Dein YouTube. Deine Regeln." / thin line / then, the same in both: lines of text in one size and a row under them
-        box.addView(headline(context, d), lineParams(d, 0));
+        // the logo / thin line / then, the same in both: lines of text in one size and a row under them
+        box.addView(headline(context, d));
         View rule = new View(context);
         rule.setBackgroundColor(0x55FFFFFF);
         android.widget.LinearLayout.LayoutParams rp = new android.widget.LinearLayout.LayoutParams((int) (56 * d), Math.max(1, (int) (2 * d)));
@@ -320,17 +320,23 @@ public final class ModernStatePage {
         }
     }
 
-    /** "Dein YouTube. Deine Regeln." */
-    private static TextView headline(Context context, float d) {
-        TextView t = new TextView(context);
-        t.setText("Dein YouTube. Deine Regeln.");
-        t.setTextColor(0xFFFFFFFF);
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 38);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        t.setLetterSpacing(-0.01f);
-        t.setGravity(android.view.Gravity.CENTER);
-        t.setShadowLayer(16 * d, 0, 0, 0xAA000000);
-        return t;
+    /** the logo at the top (where "Dein YouTube. Deine Regeln." was) */
+    private static View headline(Context context, float d) {
+        return logo(context, d, 56);
+    }
+
+    /** the logo, so high (dp), as wide as it is */
+    public static android.widget.ImageView logo(Context context, float d, int heightDp) {
+        android.widget.ImageView v = new android.widget.ImageView(context);
+        v.setImageResource(R.drawable.ee_logo_music);
+        v.setAdjustViewBounds(true);
+        v.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        v.setFocusable(false);
+        v.setMinimumHeight((int) (heightDp * d));
+        v.setMaxHeight((int) (heightDp * d));
+        v.setLayoutParams(new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                (int) (heightDp * d)));
+        return v;
     }
 
     @androidx.annotation.Nullable

@@ -180,7 +180,7 @@ public class ModernVideoCard extends LinearLayout implements ScreensaverManager.
                 : ContextCompat.getColor(getContext(), R.color.card_selected_text_grey);
         // Electric Eel (Oma & Opa): see-through cards (a glass over the pieces behind), as the rest: white text on them; selected
         // nearly white with dark text
-        mBoxColor = 0x2EFFFFFF;
+        mBoxColor = 0x1FFFFFFF;            // (12 %: the pieces behind seen better)
         mBoxFocusedColor = 0xE6FFFFFF;
         mBoxTextColor = 0xFFFFFFFF;
         mBoxFocusedTextColor = ContextCompat.getColor(getContext(), R.color.card_selected_text_grey);

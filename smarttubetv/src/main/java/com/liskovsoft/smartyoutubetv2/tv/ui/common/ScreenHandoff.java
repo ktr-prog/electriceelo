@@ -80,10 +80,18 @@ public final class ScreenHandoff {
                     return;
                 }
                 Bitmap under = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                // the piece's view can be bigger than the screen (its picture filling it, see BackdropClips.fill): copied whole, then
+                // put where it is
+                int[] at = new int[2];
+                piece.getLocationInWindow(at);
+                Bitmap whole = Bitmap.createBitmap(Math.max(1, piece.getWidth() / 2), Math.max(1, piece.getHeight() / 2), Bitmap.Config.ARGB_8888);
                 try {
-                    PixelCopy.request(piece, under, r2 -> {
+                    PixelCopy.request(piece, whole, r2 -> {
                         if (r2 == PixelCopy.SUCCESS) {
-                            new Canvas(under).drawBitmap(window, 0, 0, null);
+                            Canvas c = new Canvas(under);
+                            c.drawBitmap(whole, null, new android.graphics.RectF(at[0] / 2f, at[1] / 2f,
+                                    (at[0] + piece.getWidth()) / 2f, (at[1] + piece.getHeight()) / 2f), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+                            c.drawBitmap(window, 0, 0, null);
                             keep(under);
                         } else {
                             keep(window);

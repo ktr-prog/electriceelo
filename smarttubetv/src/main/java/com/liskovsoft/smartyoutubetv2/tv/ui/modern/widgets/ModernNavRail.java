@@ -552,7 +552,7 @@ public class ModernNavRail extends FrameLayout {
      */
     private void applyExpand() {
         float collapse = 1 - mExpandFraction;
-        mBackground.setAlpha(mExpandFraction);
+        mBackground.setAlpha(mExpandFraction * 0.82f);     // Electric Eel: open, the pieces still seen through it
 
         if (mEdge != null) {
             mEdge.setAlpha(mExpandFraction);

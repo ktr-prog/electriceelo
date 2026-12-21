@@ -35,6 +35,12 @@ public class ModernSearchActivity extends LeanbackActivity {
         if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && mFragment != null && mFragment.backToField(event)) {
             return true;
         }
+        // Electric Eel (Oma & Opa): the search key (the keyboard's "Suche" sends it on some TVs, the remote's too) with a word typed:
+        // that word searched (it started a new, empty search: the word was gone and nothing came)
+        if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_SEARCH && mFragment != null && mFragment.hasTypedText()) {
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP) mFragment.searchTyped();
+            return true;
+        }
         return super.dispatchKeyEvent(event);
     }
 
@@ -42,6 +48,15 @@ public class ModernSearchActivity extends LeanbackActivity {
     protected void initTheme() {
         setTheme(R.style.Theme_Modern);
         ModernColorScheme.apply(this);
+    }
+
+    @Override
+    public boolean onSearchRequested() {
+        if (mFragment != null && mFragment.hasTypedText()) {
+            mFragment.searchTyped();
+            return true;
+        }
+        return super.onSearchRequested();
     }
 
     @Override

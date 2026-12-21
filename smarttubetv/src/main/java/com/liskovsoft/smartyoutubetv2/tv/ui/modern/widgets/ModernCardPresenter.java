@@ -78,7 +78,49 @@ public class ModernCardPresenter extends LongClickPresenter {
     @Override
     public ViewHolder onCreateViewHolder(ViewGroup parent) {
         Context context = parent.getContext();
+        ensurePrefs(context);
+        // Electric Eel (Oma & Opa): one made ahead (see prepare), else a new one
+        ModernVideoCard card = mSpare.poll();
+        if (card == null || card.getContext() != context) {
+            card = makeCard(context, parent);
+        }
+        return new ViewHolder(card);
+    }
 
+    /**
+     * Electric Eel (Oma & Opa): cards made ahead, a few each frame, while nothing moves (the player's suggestions): made at the first
+     * move down to them (a card's views read from their layout file: 10-50 ms each) the move stuttered, only the first time
+     */
+    private final java.util.ArrayDeque<ModernVideoCard> mSpare = new java.util.ArrayDeque<>();
+
+    public void prepare(ViewGroup parent, int count) {
+        Context context = parent.getContext();
+        ensurePrefs(context);
+        parent.post(new Runnable() {
+            int mLeft = count;
+
+            @Override
+            public void run() {
+                if (mLeft <= 0 || !parent.isAttachedToWindow()) return;
+                mSpare.add(makeCard(context, parent));
+                mLeft--;
+                parent.postDelayed(this, 40);
+            }
+        });
+    }
+
+    private ModernVideoCard makeCard(Context context, ViewGroup parent) {
+        ModernVideoCard card = (ModernVideoCard) LayoutInflater.from(context).inflate(R.layout.modern_video_card, parent, false);
+
+        if (mWidthResId != 0) {
+            card.setThumbSize(context.getResources().getDimensionPixelSize(mWidthResId),
+                    context.getResources().getDimensionPixelSize(mThumbHeightResId));
+        }
+
+        return card;
+    }
+
+    private void ensurePrefs(Context context) {
         if (mThumbQuality == -1) {
             mThumbQuality = MainUIData.instance(context).getThumbQuality();
             mPreviewType = MainUIData.instance(context).getCardPreviewType();
@@ -87,15 +129,6 @@ public class ModernCardPresenter extends LongClickPresenter {
             mTitleScrollSpeed = MainUIData.instance(context).getCardTextScrollSpeed();
             mRoundedCorners = MainUIData.instance(context).isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS);
         }
-
-        ModernVideoCard card = (ModernVideoCard) LayoutInflater.from(context).inflate(R.layout.modern_video_card, parent, false);
-
-        if (mWidthResId != 0) {
-            card.setThumbSize(context.getResources().getDimensionPixelSize(mWidthResId),
-                    context.getResources().getDimensionPixelSize(mThumbHeightResId));
-        }
-
-        return new ViewHolder(card);
     }
 
     @Override

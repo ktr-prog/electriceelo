@@ -357,6 +357,19 @@ public class ModernSearchFragment extends Fragment implements SearchView {
         loadSuggestions(mQuery);
     }
 
+    /** a word in the search box */
+    public boolean hasTypedText() {
+        return mField != null && mField.getText() != null && mField.getText().toString().trim().length() > 0;
+    }
+
+    /** the word in the box searched (again too) */
+    public void searchTyped() {
+        if (!hasTypedText()) return;
+        setQuery(mField.getText().toString());
+        mSearchedQuery = null;
+        submit();
+    }
+
     private void submit() {
         hideSystemKeyboard();
 

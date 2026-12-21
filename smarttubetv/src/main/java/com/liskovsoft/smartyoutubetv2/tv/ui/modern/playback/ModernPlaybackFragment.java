@@ -86,7 +86,9 @@ public class ModernPlaybackFragment extends PlaybackFragment {
     protected LongClickPresenter onCreateCardPresenter(CardHold imageHold) {
         // Electric Eel (Oma & Opa): over the playing video the cards come at once, their pictures when they're in (no waiting for
         // all of a row's pictures: scrolling down to them stuttered)
-        return new ModernCardPresenter(R.dimen.modern_player_tile_width, R.dimen.modern_player_tile_thumb_height);
+        ModernCardPresenter presenter = new ModernCardPresenter(R.dimen.modern_player_tile_width, R.dimen.modern_player_tile_thumb_height);
+        if (mCardPresenter == null) mCardPresenter = presenter;
+        return presenter;
     }
 
     @Override
@@ -612,6 +614,7 @@ public class ModernPlaybackFragment extends PlaybackFragment {
      * moment after it stops (the moving stuttered over the playing video while they came in)
      */
     private final java.util.Set<RecyclerView> mScrolling = new java.util.HashSet<>();
+    private ModernCardPresenter mCardPresenter;
     private final Runnable mResumeImages = () -> {
         if (mScrolling.isEmpty() && getContext() != null) {
             try {
@@ -667,6 +670,9 @@ public class ModernPlaybackFragment extends PlaybackFragment {
                 if (g == mRowsGrid && getContext() != null) {
                     g.setExtraLayoutSpace(getResources().getDisplayMetrics().heightPixels);
                     g.requestLayout();
+                    // the cards themselves made ahead (measured in the emulator: the first move down made a dozen, 10-50 ms each,
+                    // in the frames of the move; the second time none, smooth)
+                    if (mCardPresenter != null) mCardPresenter.prepare(g, 18);
                 }
             }, 2500);
         }

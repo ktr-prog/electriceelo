@@ -243,16 +243,20 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     public void onViewResumed() {
         super.onViewResumed();
 
-        // Electric Eel (Oma & Opa): back from a video, always the Verbinden page (not a page left empty meanwhile)
+        // Electric Eel (Oma & Opa): back from a video
         // (set when the player is left, before this screen comes back; not by its onStop, which comes after: a dialog's closing later
         // jumped to Verbinden, e.g. after deleting in the History)
         if ((sBackFromPlayer || com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted
                 == com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView.class) && getView() != null) {
             sBackFromPlayer = false;
             com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted = null;
-            int index = findSectionIndex(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID);
-            if (index != -1) {
-                getView().selectSection(index, false);
+            // back where the video was started (e.g. the History): no more a jump to Verbinden (it showed as a flicker); only when
+            // no page is selected (none would show)
+            if (mCurrentSection == null) {
+                int index = findSectionIndex(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID);
+                if (index != -1) {
+                    getView().selectSection(index, false);
+                }
             }
         }
 

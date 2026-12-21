@@ -373,7 +373,9 @@ public class ModernSearchFragment extends Fragment implements SearchView {
     private void submit() {
         hideSystemKeyboard();
 
-        if (!TextUtils.isEmpty(mQuery) && !mQuery.equals(mSearchedQuery)) {
+        // Electric Eel (Oma & Opa): asked for, so searched, the same word again too (a search that brought nothing, e.g. while the line
+        // was still down, was "already searched": the key did nothing)
+        if (!TextUtils.isEmpty(mQuery)) {
             mSearchedQuery = mQuery;
             mFocusResultsPending = true;
             mPresenter.onSearch(mQuery);
@@ -498,8 +500,11 @@ public class ModernSearchFragment extends Fragment implements SearchView {
             }
         });
         mField.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO
-                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+            // Electric Eel (Oma & Opa): whatever the keyboard's OK key is ("Suche", "Fertig", "Los", "Weiter", Enter): the word searched
+            if (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() != KeyEvent.ACTION_DOWN) {
+                return true;
+            }
+            if (actionId != EditorInfo.IME_NULL || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                 submit();
                 return true;
             }

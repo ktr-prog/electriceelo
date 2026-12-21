@@ -1663,7 +1663,7 @@ public final class VideoBackups {
     public static List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> webSearch(Context context, String query) {
         init(context);
         sWebSearchError = null;
-        for (int attempt = 0; attempt < 2; attempt++) {
+        for (int attempt = 0; attempt < 3; attempt++) {
             try {
                 String visitor = visitorData(attempt > 0);
                 org.json.JSONObject client = new org.json.JSONObject().put("clientName", "WEB").put("clientVersion", "2.20251217.01.00")
@@ -1691,9 +1691,40 @@ public final class VideoBackups {
             } catch (Throwable e) {
                 sWebSearchError = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
                 Log.w(TAG, "web search: " + e);
+                // the line not up yet (the TV just woke: its first name lookup fails): a moment, then again
+                if (isNetDown(e)) {
+                    try {
+                        Thread.sleep(700L * (attempt + 1));
+                    } catch (InterruptedException ignored) {
+                    }
+                }
             }
         }
         return null;
+    }
+
+    /** the line isn't up (yet): no name lookup, no connection */
+    public static boolean isNetDown(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.UnknownHostException || t instanceof java.net.ConnectException
+                    || t instanceof java.net.SocketTimeoutException || t instanceof java.net.NoRouteToHostException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** the names of YouTube's servers looked up ahead (the search screen opens: its first search doesn't wait on them, or fail) */
+    public static void warmUpNames() {
+        new Thread(() -> {
+            for (String host : new String[] {"www.youtube.com", "youtubei.googleapis.com", "suggestqueries-clients6.youtube.com",
+                    "suggestqueries.google.com", "i.ytimg.com"}) {
+                try {
+                    java.net.InetAddress.getAllByName(host);
+                } catch (Throwable ignored) {
+                }
+            }
+        }, "warm-names").start();
     }
 
     /** the videos anywhere in a search answer: its "videoRenderer"s, and its "lockupViewModel"s of videos (the newer form) */

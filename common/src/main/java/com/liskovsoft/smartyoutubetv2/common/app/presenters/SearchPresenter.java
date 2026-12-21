@@ -211,6 +211,7 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
     }
 
     private int mSearchGen;
+    private String mNetRetried;
 
     /**
      * Electric Eel (Oma & Opa): YouTube asked as its web page asks (see VideoBackups.webSearch), at the same time as the app's own
@@ -296,6 +297,15 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                                 getView().showProgressBar(false);
                             }
                             st[2] = true;
+                            // the line not up yet (the TV just woke: "UnknownHostException"): the same search once more, a moment later
+                            if (!st[0] && !st[1] && com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isNetDown(error)
+                                    && searchText != null && !searchText.equals(mNetRetried)) {
+                                mNetRetried = searchText;
+                                com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(() -> {
+                                    if (getView() != null && gen == mSearchGen) loadSearchResult(searchText);
+                                }, 1200);
+                                return;
+                            }
                             if (!st[0] && !st[1] && st[3]) nothingFound(searchText);
                         },
                         () -> {
@@ -444,6 +454,7 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         com.liskovsoft.smartyoutubetv2.common.utils.Utils.removeCallbacks(mTypedSearch);
         mTypedQuery = null;
         mTypedSearched = null;
+        com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.warmUpNames();
         getView().startSearch(mSearchText);
 
         // and before anything is searched: all saved videos, the ones played most first

@@ -163,7 +163,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         b.mFull = true;
         b.mFullAt = SystemClock.uptimeMillis();
         b.mOnFullEnd = onEnd;
-        b.enterStage();         // with a dancer: it goes to the middle under a disco ball (see Dancers)
+        b.fadeDancer(false);    // (out of the video's way)
         if (b.mVeil != null) {
             b.mVeil.animate().cancel();
             b.mVeil.animate().alpha(0f).setDuration(400).start();
@@ -200,7 +200,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private void leaveFull(boolean ended) {
         if (!mFull) return;
         mFull = false;
-        leaveStage();
+        fadeDancer(true);
         if (mView != null) mView.setKeepScreenOn(false);
         if (mVeil != null) {
             mVeil.animate().cancel();
@@ -273,7 +273,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
      */
     public void handOffToPlayer() {
         if (mFull) {
-            leaveStage();
             mFull = false;
             mOnFullEnd = null;
             if (mView != null) mView.setKeepScreenOn(false);
@@ -285,7 +284,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
 
     public void quiet() {
         if (mFull) {
-            leaveStage();
             mFull = false;
             mOnFullEnd = null;
             if (mView != null) mView.setKeepScreenOn(false);
@@ -324,7 +322,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     }
 
     public void stop() {
-        removeDancer();         // (its video not decoded on behind another screen)
+        removeDancer();         // (not drawn on behind another screen)
         mQuiet = false;
         ++mGen;
         MusicBed.want(mActivity, "browse", false);
@@ -417,142 +415,95 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         content.addView(mVeil, 2, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    // ------------------------------------------------------------------------- the dancers (an experiment, see Dancers, DancerView)
+    // ------------------------------------------------------------------------- the dancer (see Dancers, NeonDancer, BeatMap)
 
-    private DancerView mDancer;
-    private DiscoBall mBall;                 // over the dancer while it's in the middle (see enterStage)
-    private boolean mOnStage;
+    private NeonDancer mDancer;
+    private int mMapGen;
 
     static {
         com.liskovsoft.smartyoutubetv2.common.offline.Dancers.sChanged = BackdropClips::dancersChanged;
     }
 
-    private boolean dancersWanted() {
-        return com.liskovsoft.smartyoutubetv2.common.offline.Dancers.isOn(mActivity)
-                && com.liskovsoft.smartyoutubetv2.common.offline.Dancers.any(mActivity);
+    private boolean dancerWanted() {
+        return com.liskovsoft.smartyoutubetv2.common.offline.Dancers.isOn(mActivity);
     }
 
-    /** the dancers on, if they're wanted (a new piece: a new dancer) */
-    private void showDancer(boolean change) {
-        if (!dancersWanted()) {
+    /** the dancer on (if she's wanted), at the bottom right, under the middle of the title box that runs at the top right */
+    private void showDancer() {
+        if (!dancerWanted()) {
             removeDancer();
             return;
         }
-        if (mDancer != null) {
-            if (change) mDancer.change();
-            return;
-        }
+        if (mDancer != null) return;
         ViewGroup content = mActivity.findViewById(android.R.id.content);
         if (content == null || mVeil == null) return;
-        // over the piece and its veil, under the menus; its view big (as in the middle), square as the dancers' picture
-        int side = stageSide(content);
-        mDancer = new DancerView(mActivity);
-        mDancer.setFocusable(false);
-        mDancer.setPivotX(0f);
-        mDancer.setPivotY(0f);
-        content.addView(mDancer, content.indexOfChild(mVeil) + 1, new android.widget.FrameLayout.LayoutParams(side, side));
-        placeDancer(false);
-        Context ctx = mActivity.getApplicationContext();
-        mDancer.play(com.liskovsoft.smartyoutubetv2.common.offline.Dancers.next(ctx),
-                () -> com.liskovsoft.smartyoutubetv2.common.offline.Dancers.next(ctx));
-        content.post(() -> placeDancer(false));     // (the title's place known once laid out)
+        int ch = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
+        // her height a little over a third of the screen's; the view a bit wider than her arms, room above for the notes
+        int hh = Math.round(ch * .36f);
+        mDancer = new NeonDancer(mActivity);
+        mDancer.setAlpha(mFull ? 0f : 1f);
+        content.addView(mDancer, content.indexOfChild(mVeil) + 1, new android.widget.FrameLayout.LayoutParams(Math.round(hh * 1.4f), Math.round(hh * 1.45f)));
+        placeDancer();
+        content.post(this::placeDancer);     // (the title's place known once laid out)
     }
 
-    private int stageSide(ViewGroup content) {
-        int h = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        return (int) (h * 0.86f);
-    }
-
-    /**
-     * The dancer's place: on the start screen at the bottom right, under the middle of the title box that runs at the top right; in
-     * full view big, in the middle. Moved by scale and translation (its view keeps its size: no new layout while it moves).
-     */
-    private void placeDancer(boolean animated) {
-        DancerView d = mDancer;
+    private void placeDancer() {
+        NeonDancer d = mDancer;
         if (d == null || !(d.getParent() instanceof ViewGroup)) return;
         ViewGroup content = (ViewGroup) d.getParent();
         float dp = mActivity.getResources().getDisplayMetrics().density;
         int cw = content.getWidth() > 0 ? content.getWidth() : mActivity.getResources().getDisplayMetrics().widthPixels;
         int ch = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        int side = d.getLayoutParams().width;
-        float scale, tx, ty;
-        if (mOnStage) {
-            scale = 1f;
-            tx = (cw - side) / 2f;
-            ty = ch - side - ch * 0.02f;
-        } else {
-            scale = (ch * 0.36f) / side;             // a third of the screen high
-            float cx = cw - 28 * dp - 80 * dp;        // the title box's middle, if it can't be found
-            View title = content.findViewWithTag("ee_now_playing");
-            if (title != null && title.getWidth() > 0) {
-                int[] a = new int[2], b = new int[2];
-                title.getLocationInWindow(a);
-                content.getLocationInWindow(b);
-                cx = a[0] - b[0] + title.getWidth() / 2f;
-            }
-            tx = cx - side * scale / 2f;
-            ty = ch - side * scale;                   // standing on the bottom edge
+        float cx = cw - 28 * dp - 80 * dp;        // the title box's middle, if it can't be found
+        View title = content.findViewWithTag("ee_now_playing");
+        if (title != null && title.getWidth() > 0) {
+            int[] a = new int[2], b = new int[2];
+            title.getLocationInWindow(a);
+            content.getLocationInWindow(b);
+            cx = a[0] - b[0] + title.getWidth() / 2f;
         }
-        if (animated) {
-            d.animate().cancel();
-            d.animate().scaleX(scale).scaleY(scale).translationX(tx).translationY(ty).setDuration(520)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
-        } else {
-            d.setScaleX(scale);
-            d.setScaleY(scale);
-            d.setTranslationX(tx);
-            d.setTranslationY(ty);
-        }
-    }
-
-    /** the piece as the whole video with a dancer: the dancer to the middle, a disco ball over it */
-    private void enterStage() {
-        if (mDancer == null || mOnStage) return;
-        mOnStage = true;
-        placeDancer(true);
-        ViewGroup content = mActivity.findViewById(android.R.id.content);
-        if (content != null && mBall == null) {
-            mBall = new DiscoBall(mActivity);
-            mBall.setAlpha(0f);
-            content.addView(mBall, content.indexOfChild(mDancer),
-                    new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-        if (mBall != null) {
-            mBall.animate().cancel();
-            mBall.animate().alpha(1f).setDuration(600).start();
-        }
-    }
-
-    private void leaveStage() {
-        if (!mOnStage) return;
-        mOnStage = false;
-        placeDancer(true);
-        DiscoBall ball = mBall;
-        mBall = null;
-        if (ball != null) {
-            ball.animate().cancel();
-            ball.animate().alpha(0f).setDuration(400).withEndAction(() -> {
-                if (ball.getParent() instanceof ViewGroup) ((ViewGroup) ball.getParent()).removeView(ball);
-            }).start();
-        }
+        int w = d.getLayoutParams().width, h = d.getLayoutParams().height;
+        d.setTranslationX(Math.min(cw - w, cx - w / 2f));
+        d.setTranslationY(ch - h);
     }
 
     private void removeDancer() {
-        leaveStage();
-        DancerView d = mDancer;
+        NeonDancer d = mDancer;
         mDancer = null;
+        ++mMapGen;
         if (d != null && d.getParent() instanceof ViewGroup) ((ViewGroup) d.getParent()).removeView(d);
     }
 
-    /** the key or the settings: the dancers on or off at once */
+    /** the piece as the whole video: she steps out of the way (and back in after) */
+    private void fadeDancer(boolean in) {
+        NeonDancer d = mDancer;
+        if (d == null) return;
+        d.animate().cancel();
+        d.animate().alpha(in ? 1f : 0f).setDuration(400).start();
+    }
+
+    /** a new piece: its beats read from its file (off the screen's thread), from where it plays */
+    private void readBeats(File f, long fromMs, long lenMs) {
+        NeonDancer d = mDancer;
+        if (d == null) return;
+        d.setMap(null);
+        final int gen = ++mMapGen;
+        Thread th = new Thread(() -> {
+            BeatMap map = BeatMap.read(f.getPath(), fromMs, lenMs);
+            mUi.post(() -> {
+                if (gen == mMapGen && mDancer != null) mDancer.setMap(map);
+            });
+        }, "dancer-beats");
+        th.setPriority(Thread.MIN_PRIORITY);
+        th.start();
+    }
+
+    /** the key or the settings: the dancer on or off at once */
     public static void dancersChanged() {
         BackdropClips b = sShown.get();
         if (b == null) return;
-        if (b.dancersWanted()) {
-            if (b.mRunning) {
-                b.showDancer(false);
-                if (b.mFull) b.enterStage();
-            }
+        if (b.dancerWanted()) {
+            if (b.mRunning) b.showDancer();
         } else {
             b.removeDancer();
         }
@@ -612,7 +563,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private int mGen;
 
     private void play(File f, MediaPlayer p) {
-        showDancer(true);       // a new piece: the next block (the experiment, see Dancers)
+        showDancer();
         mPlayer = p;
         mVolumeNow = 0f;
         try {
@@ -643,6 +594,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                         return;
                     }
                     m2.start();
+                    readBeats(f, m2.getCurrentPosition(), Math.max(mClipMs, 30_000) + 5_000);
                     sCurrentId = VideoBackups.idOf(f);
                     sCurrentPlayer = m2;
                     // the fade in only once the new piece's first frame is on the surface: before it, the surface still has the last
@@ -686,6 +638,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private long mSkipSeekAt;
     private boolean mSkipSeeked;
     private long mDurationMs;
+    private long mDancerAskedAt;
 
     /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
     private final Runnable mTick = new Runnable() {
@@ -732,6 +685,18 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             }
             float v = k * k;                     // the sound fades smoothly to the ear
             mVolumeNow = base * v;
+            // the dancer: where the piece is (asked of its player five times a second, counted on in between), how loud it is
+            NeonDancer dn = mDancer;
+            if (dn != null) {
+                if (nowMs > mDancerAskedAt + 200) {
+                    mDancerAskedAt = nowMs;
+                    try {
+                        dn.setPosition(p.getCurrentPosition(), p.isPlaying());
+                    } catch (Exception ignored) {
+                    }
+                }
+                dn.setPresence(v);
+            }
             try {
                 p.setVolume(base * v, base * v);
             } catch (Exception ignored) {
@@ -775,6 +740,11 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         sCurrentId = null;
         sCurrentPlayer = null;
         mUi.removeCallbacks(mTick);
+        if (mDancer != null) {
+            ++mMapGen;
+            mDancer.setMap(null);
+            mDancer.setPresence(0f);
+        }
         if (mCover != null) {
             mCover.setAlpha(1f);
         }

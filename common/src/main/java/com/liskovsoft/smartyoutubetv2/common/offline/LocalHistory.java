@@ -61,13 +61,25 @@ public final class LocalHistory {
         JSONObject o = OutsideStore.read(tried);
         boolean failed = OutsideStore.sFailed && o == null;
         String home = null;
+        JSONObject removed = removed(context);
+        long clearedAt = prefs(context).getLong("cleared_at", 0);
         if (o != null) {
             try {
+                JSONObject rOut = o.optJSONObject("removed");
+                if (rOut != null) {
+                    java.util.Iterator<String> ks = rOut.keys();
+                    while (ks.hasNext()) {
+                        String k = ks.next();
+                        removed.put(k, Math.max(removed.optLong(k, 0), rOut.optLong(k, 0)));
+                    }
+                }
+                clearedAt = Math.max(clearedAt, o.optLong("cleared_at", 0));
+                prefs(context).edit().putString("removed", trim(removed).toString()).putLong("cleared_at", clearedAt).apply();
                 JSONArray list = o.optJSONArray("list");
                 if (list != null) {
                     for (int i = 0; i < list.length(); i++) {
                         JSONObject e = list.optJSONObject(i);
-                        if (e == null || TextUtils.isEmpty(e.optString("id"))) continue;
+                        if (e == null || TextUtils.isEmpty(e.optString("id")) || wasDeleted(e, removed, clearedAt)) continue;
                         byId.put(e.optString("id"), e);
                     }
                 }
@@ -100,7 +112,7 @@ public final class LocalHistory {
                 JSONArray own = new JSONArray(prefs(context).getString("list", "[]"));
                 for (int i = 0; i < own.length(); i++) {
                     JSONObject e = own.optJSONObject(i);
-                    if (e == null || TextUtils.isEmpty(e.optString("id"))) continue;
+                    if (e == null || TextUtils.isEmpty(e.optString("id")) || wasDeleted(e, removed, clearedAt)) continue;
                     JSONObject had = byId.get(e.optString("id"));
                     if (had == null || e.optLong("ts") >= had.optLong("ts")) {
                         if (had != null && TextUtils.isEmpty(e.optString("t", null)) && !TextUtils.isEmpty(had.optString("t", null))) {
@@ -190,6 +202,8 @@ public final class LocalHistory {
                 all.put("list", list);
                 all.put("plays", plays);
                 all.put("titles", titles);
+                all.put("removed", removed(app));
+                all.put("cleared_at", prefs(app).getLong("cleared_at", 0));
                 String home = HomeCache.raw(app);
                 if (home != null) all.put("home", home);
                 StringBuilder done = new StringBuilder();
@@ -415,13 +429,12 @@ public final class LocalHistory {
     /** the whole History emptied (also the copy kept outside the app) */
     public static void clear(Context context) {
         synchronized (LOCK) {
-            prefs(context).edit().putString("list", "[]").apply();
+            prefs(context).edit().putString("list", "[]").putLong("cleared_at", System.currentTimeMillis()).commit();
         }
         persist(context);
     }
 
     public static void remove(Context context, String videoId) {
-        persist(context);
         synchronized (LOCK) {
             try {
                 JSONArray list = new JSONArray(prefs(context).getString("list", "[]"));
@@ -430,9 +443,40 @@ public final class LocalHistory {
                     JSONObject o = list.optJSONObject(i);
                     if (o != null && !videoId.equals(o.optString("id"))) result.put(o);
                 }
-                prefs(context).edit().putString("list", result.toString()).apply();
+                // remembered as deleted (when): the copy outside the app may still have the line, it doesn't come back from there
+                JSONObject removed = removed(context);
+                removed.put(videoId, System.currentTimeMillis());
+                prefs(context).edit().putString("list", result.toString()).putString("removed", trim(removed).toString()).commit();
             } catch (Exception ignored) {
             }
         }
+        persist(context);
+    }
+
+    /** the deleted lines: id -> when */
+    private static JSONObject removed(Context context) {
+        try {
+            return new JSONObject(prefs(context).getString("removed", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /** (the latest 1000 kept) */
+    private static JSONObject trim(JSONObject removed) throws org.json.JSONException {
+        if (removed.length() <= 1000) return removed;
+        List<String> ids = new ArrayList<>();
+        java.util.Iterator<String> it = removed.keys();
+        while (it.hasNext()) ids.add(it.next());
+        java.util.Collections.sort(ids, (a, b) -> Long.compare(removed.optLong(b), removed.optLong(a)));
+        JSONObject r = new JSONObject();
+        for (int i = 0; i < 1000; i++) r.put(ids.get(i), removed.optLong(ids.get(i)));
+        return r;
+    }
+
+    /** a line deleted (or the History emptied) after it was last opened */
+    private static boolean wasDeleted(JSONObject e, JSONObject removed, long clearedAt) {
+        long ts = e.optLong("ts");
+        return ts <= clearedAt || ts <= removed.optLong(e.optString("id"), Long.MIN_VALUE);
     }
 }

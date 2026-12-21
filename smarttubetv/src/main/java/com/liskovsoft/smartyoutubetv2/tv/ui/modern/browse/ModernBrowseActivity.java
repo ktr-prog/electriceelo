@@ -89,15 +89,6 @@ public class ModernBrowseActivity extends LeanbackActivity {
         if (f instanceof ModernBrowseFragment && ((ModernBrowseFragment) f).onFullPreviewKey(event)) {
             return true;
         }
-        // the dancers (an experiment, see Dancers) on/off: the key 1
-        int k = event.getKeyCode();
-        if (k == android.view.KeyEvent.KEYCODE_1 || k == android.view.KeyEvent.KEYCODE_NUMPAD_1) {
-            if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
-                boolean on = com.liskovsoft.smartyoutubetv2.common.offline.Dancers.toggle(this);
-                com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(this, on ? "Tänzer an" : "Tänzer aus");
-            }
-            return true;
-        }
         return super.dispatchKeyEvent(event);
     }
 

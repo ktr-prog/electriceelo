@@ -835,9 +835,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         if (!isFullPreview()) return false;
         int k = e.getKeyCode();
         if (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
-                || k == android.view.KeyEvent.KEYCODE_VOLUME_MUTE || k == android.view.KeyEvent.KEYCODE_HOME
-                || k == android.view.KeyEvent.KEYCODE_1 || k == android.view.KeyEvent.KEYCODE_NUMPAD_1) {
-            return false;       // (1: the dancers on/off, see ModernBrowseActivity)
+                || k == android.view.KeyEvent.KEYCODE_VOLUME_MUTE || k == android.view.KeyEvent.KEYCODE_HOME) {
+            return false;
         }
         if (e.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
         switch (k) {
@@ -930,7 +929,6 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         ViewGroup bar = (ViewGroup) logo.getParent();
         com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView tv = new com.liskovsoft.smartyoutubetv2.tv.ui.common.TickerView(getContext());
         tv.setFocusable(false);     // till a piece plays (see mNowPlayingTick)
-        tv.setTag("ee_now_playing");    // (the dancer stands under its middle, see BackdropClips)
         float dp = getResources().getDisplayMetrics().density;
         tv.setTextSizeSp(14);
         // the whole title runs through without stopping (see TickerView)

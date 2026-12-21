@@ -127,7 +127,11 @@ public final class VideoBackups {
                     int dot = n.lastIndexOf('.');
                     // (".verlauf.mp4" is the History, see LocalHistory: no video)
                     if (dot > 0 && !n.startsWith(".") && !n.equals(LocalHistory.OUTSIDE_NAME) && f.isFile() && f.length() > 0 && (n.endsWith(".mp4") || n.endsWith(".webm"))) {
-                        m.put(idOf(f), f);
+                        String id = idOf(f);
+                        if (isGone(context, id)) {
+                            continue;       // deleted, its file not ours to remove (see delete)
+                        }
+                        m.put(id, f);
                     }
                 }
             }
@@ -174,31 +178,66 @@ public final class VideoBackups {
         if (videoId.equals(sCurId)) {
             sCancelled = videoId;
         }
-        removeFiles(context, videoId);
+        boolean left = removeFiles(context, videoId);
         synchronized (VideoBackups.class) {
             saved(context).remove(videoId);
         }
         //noinspection ResultOfMethodCallIgnored
         thumbFile(context, videoId).delete();
-        prefs().edit().remove("plays_" + videoId).remove("tries_" + videoId).apply();
+        SharedPreferences.Editor e = prefs().edit().remove("plays_" + videoId).remove("tries_" + videoId);
+        if (left) {
+            e.putBoolean("gone_" + videoId, true);
+        }
+        e.apply();
     }
 
-    private static void removeFiles(Context context, String videoId) {
-        File f = find(context, videoId);
-        if (f != null) {
-            //noinspection ResultOfMethodCallIgnored
-            f.delete();
-            if (f.exists()) {
-                deleteByMediaStore(context, f);
+    /** deleted, its file still there (not the app's to remove): not shown, not played */
+    private static boolean isGone(Context context, String videoId) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("gone_" + videoId, false);
+    }
+
+    /**
+     * Every file of the video in both folders (a copy can be in each, or two in one: the title in the name, and not), and the parts
+     * of a download.
+     * @return a file of it is still there (it couldn't be deleted)
+     */
+    private static boolean removeFiles(Context context, String videoId) {
+        boolean left = false;
+        for (File d : new File[] {dir(context), sharedDir()}) {
+            File[] files = d != null ? d.listFiles() : null;
+            if (files == null) {
+                continue;
+            }
+            for (File f : files) {
+                String n = f.getName();
+                if (n.equals(LocalHistory.OUTSIDE_NAME)) {
+                    continue;
+                }
+                boolean video = n.startsWith(videoId) || n.startsWith("." + videoId) || (f.isFile() && videoId.equals(idOf(f)));
+                if (!video) {
+                    continue;
+                }
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+                if (f.exists()) {
+                    deleteByMediaStore(context, f);
+                }
+                if (f.exists()) {
+                    left = true;
+                    Log.w(TAG, "delete: still there: " + f);
+                }
             }
         }
-        // a part still being saved, or left from before
-        File[] parts = dir(context) != null ? dir(context).listFiles() : null;
-        if (parts != null) {
-            for (File p : parts) {
-                if (p.getName().startsWith(videoId)) {
-                    //noinspection ResultOfMethodCallIgnored
-                    p.delete();
+        return left;
+    }
+
+    /** the start: the deleted videos whose files couldn't go, tried again (the permission may be there now) */
+    private static void retryGone(Context context) {
+        for (String k : prefs().getAll().keySet()) {
+            if (k.startsWith("gone_")) {
+                String id = k.substring(5);
+                if (!removeFiles(context, id)) {
+                    prefs().edit().remove(k).apply();
                 }
             }
         }
@@ -585,6 +624,11 @@ public final class VideoBackups {
     // ------------------------------------------------------------------------------------------------------------- the worker
 
     private static void work() {
+        try {
+            retryGone(sContext);
+        } catch (Throwable e) {
+            Log.w(TAG, "gone: " + e);
+        }
         while (true) {
             try {
                 String next;
@@ -709,6 +753,7 @@ public final class VideoBackups {
                 return FAILED;
             }
             File out = toShared(local, fileName(videoId, "mp4"));
+            prefs().edit().remove("gone_" + videoId).apply();
             synchronized (VideoBackups.class) {
                 saved(sContext).put(videoId, out);
             }
@@ -742,6 +787,7 @@ public final class VideoBackups {
         //noinspection ResultOfMethodCallIgnored
         v.delete(); a.delete();
         File out = toShared(local, fileName(videoId, ext));
+        prefs().edit().remove("gone_" + videoId).apply();
         synchronized (VideoBackups.class) {
             saved(sContext).put(videoId, out);
         }

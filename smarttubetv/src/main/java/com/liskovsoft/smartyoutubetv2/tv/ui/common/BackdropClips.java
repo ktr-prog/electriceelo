@@ -163,7 +163,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         b.mFull = true;
         b.mFullAt = SystemClock.uptimeMillis();
         b.mOnFullEnd = onEnd;
-        b.fadeDancer(false);    // (out of the video's way)
         if (b.mVeil != null) {
             b.mVeil.animate().cancel();
             b.mVeil.animate().alpha(0f).setDuration(400).start();
@@ -200,7 +199,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private void leaveFull(boolean ended) {
         if (!mFull) return;
         mFull = false;
-        fadeDancer(true);
         if (mView != null) mView.setKeepScreenOn(false);
         if (mVeil != null) {
             mVeil.animate().cancel();
@@ -322,7 +320,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     }
 
     public void stop() {
-        removeDancer();         // (not drawn on behind another screen)
         mQuiet = false;
         ++mGen;
         MusicBed.want(mActivity, "browse", false);
@@ -415,102 +412,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         content.addView(mVeil, 2, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    // ------------------------------------------------------------------------- the dancer (see Dancers, NeonDancer, BeatMap)
-
-    private NeonDancer mDancer;
-    private int mMapGen;
-
-    static {
-        com.liskovsoft.smartyoutubetv2.common.offline.Dancers.sChanged = BackdropClips::dancersChanged;
-    }
-
-    private boolean dancerWanted() {
-        return com.liskovsoft.smartyoutubetv2.common.offline.Dancers.isOn(mActivity);
-    }
-
-    /** the dancer on (if she's wanted), at the bottom right, under the middle of the title box that runs at the top right */
-    private void showDancer() {
-        if (!dancerWanted()) {
-            removeDancer();
-            return;
-        }
-        if (mDancer != null) return;
-        ViewGroup content = mActivity.findViewById(android.R.id.content);
-        if (content == null || mVeil == null) return;
-        int ch = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        // zoomed in: her height about two thirds of the screen's, cut by its bottom edge at her hips (NeonDancer.VIEW_CUT); the view as wide
-        // as her arms and the notes need
-        float unit = ch * .645f;
-        mDancer = new NeonDancer(mActivity);
-        mDancer.setAlpha(mFull ? 0f : 1f);
-        content.addView(mDancer, content.indexOfChild(mVeil) + 1, new android.widget.FrameLayout.LayoutParams(Math.round(unit * 1.3f),
-                Math.round(unit * (NeonDancer.VIEW_TOP - NeonDancer.VIEW_CUT))));
-        placeDancer();
-        content.post(this::placeDancer);     // (the title's place known once laid out)
-    }
-
-    private void placeDancer() {
-        NeonDancer d = mDancer;
-        if (d == null || !(d.getParent() instanceof ViewGroup)) return;
-        ViewGroup content = (ViewGroup) d.getParent();
-        float dp = mActivity.getResources().getDisplayMetrics().density;
-        int cw = content.getWidth() > 0 ? content.getWidth() : mActivity.getResources().getDisplayMetrics().widthPixels;
-        int ch = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        float cx = cw - 28 * dp - 80 * dp;        // the title box's middle, if it can't be found
-        View title = content.findViewWithTag("ee_now_playing");
-        if (title != null && title.getWidth() > 0) {
-            int[] a = new int[2], b = new int[2];
-            title.getLocationInWindow(a);
-            content.getLocationInWindow(b);
-            cx = a[0] - b[0] + title.getWidth() / 2f;
-        }
-        int w = d.getLayoutParams().width, h = d.getLayoutParams().height;
-        d.setTranslationX(cx - w / 2f);         // (it may reach past the screen's edge: only she counts, under the title)
-        d.setTranslationY(ch - h);
-    }
-
-    private void removeDancer() {
-        NeonDancer d = mDancer;
-        mDancer = null;
-        ++mMapGen;
-        if (d != null && d.getParent() instanceof ViewGroup) ((ViewGroup) d.getParent()).removeView(d);
-    }
-
-    /** the piece as the whole video: she steps out of the way (and back in after) */
-    private void fadeDancer(boolean in) {
-        NeonDancer d = mDancer;
-        if (d == null) return;
-        d.animate().cancel();
-        d.animate().alpha(in ? 1f : 0f).setDuration(400).start();
-    }
-
-    /** a new piece: its beats read from its file (off the screen's thread), from where it plays */
-    private void readBeats(File f, long fromMs, long lenMs) {
-        NeonDancer d = mDancer;
-        if (d == null) return;
-        d.setMap(null);
-        final int gen = ++mMapGen;
-        Thread th = new Thread(() -> {
-            BeatMap map = BeatMap.read(f.getPath(), fromMs, lenMs);
-            mUi.post(() -> {
-                if (gen == mMapGen && mDancer != null) mDancer.setMap(map);
-            });
-        }, "dancer-beats");
-        th.setPriority(Thread.MIN_PRIORITY);
-        th.start();
-    }
-
-    /** the key or the settings: the dancer on or off at once */
-    public static void dancersChanged() {
-        BackdropClips b = sShown.get();
-        if (b == null) return;
-        if (b.dancerWanted()) {
-            if (b.mRunning) b.showDancer();
-        } else {
-            b.removeDancer();
-        }
-    }
-
     /** the first piece after the app starts: a moment later, the screen first (its first frames and cards come quicker) */
     private static boolean sWarm;
 
@@ -565,7 +466,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private int mGen;
 
     private void play(File f, MediaPlayer p) {
-        showDancer();
         mPlayer = p;
         mVolumeNow = 0f;
         try {
@@ -596,7 +496,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                         return;
                     }
                     m2.start();
-                    readBeats(f, m2.getCurrentPosition(), Math.max(mClipMs, 30_000) + 5_000);
                     sCurrentId = VideoBackups.idOf(f);
                     sCurrentPlayer = m2;
                     // the fade in only once the new piece's first frame is on the surface: before it, the surface still has the last
@@ -640,7 +539,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private long mSkipSeekAt;
     private boolean mSkipSeeked;
     private long mDurationMs;
-    private long mDancerAskedAt;
 
     /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
     private final Runnable mTick = new Runnable() {
@@ -687,18 +585,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             }
             float v = k * k;                     // the sound fades smoothly to the ear
             mVolumeNow = base * v;
-            // the dancer: where the piece is (asked of its player five times a second, counted on in between), how loud it is
-            NeonDancer dn = mDancer;
-            if (dn != null) {
-                if (nowMs > mDancerAskedAt + 200) {
-                    mDancerAskedAt = nowMs;
-                    try {
-                        dn.setPosition(p.getCurrentPosition(), p.isPlaying());
-                    } catch (Exception ignored) {
-                    }
-                }
-                dn.setPresence(v);
-            }
             try {
                 p.setVolume(base * v, base * v);
             } catch (Exception ignored) {
@@ -742,11 +628,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         sCurrentId = null;
         sCurrentPlayer = null;
         mUi.removeCallbacks(mTick);
-        if (mDancer != null) {
-            ++mMapGen;
-            mDancer.setMap(null);
-            mDancer.setPresence(0f);
-        }
         if (mCover != null) {
             mCover.setAlpha(1f);
         }

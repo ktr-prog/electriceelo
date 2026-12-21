@@ -669,7 +669,20 @@ public class ModernPlaybackFragment extends PlaybackFragment {
             g.postDelayed(() -> {
                 if (g == mRowsGrid && getContext() != null) {
                     g.setExtraLayoutSpace(getResources().getDisplayMetrics().heightPixels);
-                    g.requestLayout();
+                    android.util.Log.i("StallMeter", "rows before: " + g.getWidth() + "x" + g.getHeight() + ", " + g.getChildCount()
+                            + " rows laid out, " + (g.getAdapter() != null ? g.getAdapter().getItemCount() : -1) + " in all, shown "
+                            + g.isShown());
+                    if (g.getWidth() == 0 || g.getHeight() == 0 || !g.isShown()) {
+                        // not laid out while the controls are hidden (measured: the rows were made at the first move down): laid
+                        // out here once, at the screen's size, so its rows and their cards are there before
+                        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                        g.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY));
+                        g.layout(g.getLeft(), g.getTop(), g.getLeft() + dm.widthPixels, g.getTop() + dm.heightPixels);
+                    } else {
+                        g.requestLayout();
+                    }
+                    g.post(() -> android.util.Log.i("StallMeter", "rows after: " + g.getChildCount() + " rows laid out"));
                     // the cards themselves made ahead (measured in the emulator: the first move down made a dozen, 10-50 ms each,
                     // in the frames of the move; the second time none, smooth)
                     if (mCardPresenter != null) mCardPresenter.prepare(g, 18);

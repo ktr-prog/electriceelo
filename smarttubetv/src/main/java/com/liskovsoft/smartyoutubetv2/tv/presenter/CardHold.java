@@ -75,7 +75,7 @@ public final class CardHold {
         Batch batch = mBatchByView.remove(view);
 
         if (batch != null) {
-            show(view);
+            show(view, true);
             batch.ready(view);
         }
     }
@@ -123,13 +123,19 @@ public final class CardHold {
         }
     }
 
-    private static void show(View view) {
+    private static void show(View view, boolean atOnce) {
         if (view instanceof ComplexImageCardView) {
             ((ComplexImageCardView) view).setContentHidden(false);
         } else if (view.getAlpha() < 1f) {
-            // Electric Eel (Oma & Opa): softly, not at once
             view.animate().cancel();
-            view.animate().alpha(1f).setDuration(220).start();
+            if (atOnce) {
+                // Electric Eel (Oma & Opa): its pictures were there at once (kept on the TV, e.g. Home as it was): shown as they are,
+                // not faded in as if made anew
+                view.setAlpha(1f);
+            } else {
+                // softly, not at once
+                view.animate().alpha(1f).setDuration(220).start();
+            }
         }
     }
 
@@ -140,6 +146,7 @@ public final class CardHold {
         // A card is held: the views of the batch are hidden
         private boolean mIsHidden;
         private boolean mIsShown;
+        private final long mMadeAt = android.os.SystemClock.uptimeMillis();
 
         /**
          * @param isPending the batch shows when it's ready (a card), rather than with the others (the title of a row)
@@ -188,11 +195,12 @@ public final class CardHold {
             }
 
             mIsShown = true;
+            boolean atOnce = android.os.SystemClock.uptimeMillis() - mMadeAt < 250;
 
             for (View view : mViews) {
                 if (mBatchByView.get(view) == this) {
                     mBatchByView.remove(view);
-                    show(view);
+                    show(view, atOnce);
                 }
             }
 

@@ -87,6 +87,20 @@ public class TickerView extends View {
         boolean runs = textWidth > width;
         if (!runs) {
             draw(canvas, text, left + (width - textWidth) / 2f, y);
+        } else if (text.startsWith(NOTE)) {
+            // running: the title round and round, the note in the middle of the gap between its end and its start again
+            fitNote();
+            String body = text.substring(NOTE.length()).trim();
+            float bodyW = mPaint.measureText(body);
+            float side = Math.max(GAP_DP * mDp, mPaint.getTextSize() * 0.6f);    // (the same before and after the note)
+            float gap = 2 * side + mNoteW;
+            float span = bodyW + gap;
+            float x = left - (mOffset % span);
+            for (int i = -1; i <= 1; i++) {
+                float bx = x + i * span;
+                canvas.drawText(body, bx, y, mPaint);
+                drawNote(canvas, bx + bodyW + (gap - mNoteW) / 2f, y);
+            }
         } else {
             float span = textWidth + GAP_DP * mDp;
             float x = left - (mOffset % span);
@@ -143,7 +157,16 @@ public class TickerView extends View {
         p.transform(move);
     }
 
-    private float noteAdvance() {
+    private void drawNote(Canvas canvas, float x, float y) {
+        mNotePaint.set(mPaint);
+        mNotePaint.setStyle(Paint.Style.FILL);
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.drawPath(mNotePath, mNotePaint);
+        canvas.restore();
+    }
+
+        private float noteAdvance() {
         return mNoteW + mPaint.getTextSize() * 0.12f;
     }
 
@@ -159,12 +182,7 @@ public class TickerView extends View {
             return;
         }
         fitNote();
-        mNotePaint.set(mPaint);
-        mNotePaint.setStyle(Paint.Style.FILL);
-        canvas.save();
-        canvas.translate(x, y);
-        canvas.drawPath(mNotePath, mNotePaint);
-        canvas.restore();
+        drawNote(canvas, x, y);
         canvas.drawText(text, 1, text.length(), x + noteAdvance(), y, mPaint);
     }
 

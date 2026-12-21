@@ -733,7 +733,9 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             // a SponsorBlock segment coming (as the player skips it): looked at twice a second, a little ahead, so the fade is over
             // before it begins (asking the player for its position goes to the media server: not at each step)
             long[][] segs = mSegments;
-            if (mSkipTo < 0 && segs != null && segs.length > 0 && nowMs > mSegCheckedAt + 500) {
+            // (not in the piece's last part: its fade to black there would dip, come back and go again, a flicker)
+            boolean ending = !mFull && t > mClipMs - FADE_MS - 2 * SKIP_FADE_MS - 600;
+            if (mSkipTo < 0 && !ending && segs != null && segs.length > 0 && nowMs > mSegCheckedAt + 500) {
                 mSegCheckedAt = nowMs;
                 try {
                     long ahead = p.getCurrentPosition() + SKIP_FADE_MS + 300;

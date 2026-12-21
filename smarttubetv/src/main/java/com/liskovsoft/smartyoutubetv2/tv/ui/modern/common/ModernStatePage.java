@@ -267,6 +267,8 @@ public final class ModernStatePage {
         actions.addView(refresh, fp);
         // the button (40 dp) doesn't make the row taller than a line: it reaches over it, above and below
         codeRow.setClipChildren(false);
+        box.setClipChildren(false);         // (the line's own bounds would cut the button too: it's the row's parent that clips it)
+        box.setClipToPadding(false);
         android.widget.LinearLayout.LayoutParams ap = new android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, (int) (40 * d));
         ap.topMargin = ap.bottomMargin = (lineH - (int) (40 * d)) / 2;

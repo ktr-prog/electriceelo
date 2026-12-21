@@ -438,11 +438,13 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         ViewGroup content = mActivity.findViewById(android.R.id.content);
         if (content == null || mVeil == null) return;
         int ch = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        // her height a little over a third of the screen's; the view a bit wider than her arms, room above for the notes
-        int hh = Math.round(ch * .36f);
+        // zoomed in: her height about two thirds of the screen's, cut by its bottom edge at her hips (NeonDancer.CUT); the view as wide
+        // as her arms and the notes need
+        float unit = ch * .645f;
         mDancer = new NeonDancer(mActivity);
         mDancer.setAlpha(mFull ? 0f : 1f);
-        content.addView(mDancer, content.indexOfChild(mVeil) + 1, new android.widget.FrameLayout.LayoutParams(Math.round(hh * 1.4f), Math.round(hh * 1.45f)));
+        content.addView(mDancer, content.indexOfChild(mVeil) + 1, new android.widget.FrameLayout.LayoutParams(Math.round(unit * 1.3f),
+                Math.round(unit * (NeonDancer.TOP - NeonDancer.CUT))));
         placeDancer();
         content.post(this::placeDancer);     // (the title's place known once laid out)
     }
@@ -463,7 +465,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             cx = a[0] - b[0] + title.getWidth() / 2f;
         }
         int w = d.getLayoutParams().width, h = d.getLayoutParams().height;
-        d.setTranslationX(Math.min(cw - w, cx - w / 2f));
+        d.setTranslationX(cx - w / 2f);         // (it may reach past the screen's edge: only she counts, under the title)
         d.setTranslationY(ch - h);
     }
 

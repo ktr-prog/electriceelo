@@ -233,12 +233,20 @@ public final class BeatMap {
         }
         double y0 = sc.containsKey(bl - 1) ? sc.get(bl - 1) : best, y2 = sc.containsKey(bl + 1) ? sc.get(bl + 1) : best, den = y0 - 2 * best + y2;
         double lag = bl + (den < 0 ? .5 * (y0 - y2) / den : 0);
-        while (6000 / lag < 85) lag /= 2;
+        while (6000 / lag < 60) lag /= 2;
         while (6000 / lag >= 200) lag *= 2;
-        if (6000 / lag < 100) {
+        if (6000 / lag < 105) {
             int h = (int) Math.round(lag / 2);
             double r = Math.max(A.applyAsDouble(h - 1), Math.max(A.applyAsDouble(h), A.applyAsDouble(h + 1))) / Math.max(1e-9, A.applyAsDouble((int) Math.round(lag)));
             if (r > .8) lag /= 2;
+        }
+        // a calm song (few strong attacks a second) read at 110+ is most likely at half that (a ballad's eighths are not its beat)
+        {
+            float dm0 = 1e-9f;
+            int c = 0;
+            for (int f = 0; f < nf; f++) dm0 = Math.max(dm0, det[f]);
+            for (int f = 1; f < nf - 1; f++) if (det[f] > dm0 * .25f && det[f] >= det[f - 1] && det[f] > det[f + 1]) c++;
+            if (6000 / lag >= 110 && c / (nf / 100.0) < 2.45 && 6000 / (lag * 2) >= 55) lag *= 2;
         }
         // the beats: stepped by the tempo, each nudged onto the strongest onset nearby
         double ph = 0, pb = -1;

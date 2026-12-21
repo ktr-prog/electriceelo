@@ -145,7 +145,7 @@ public class NeonDancer extends View {
     // spring speeds per channel (natural frequency, 1/s)
     private static final float[] W = {20, 30, 13, 17, 9, 17, 17, 17, 17, 26, 30, 26, 30, 24, 24, 16};
     /** what the view shows of her: from her hips to above her head (her height is 1) */
-    public static final float CUT = .38f, TOP = 1.35f;
+    public static final float VIEW_CUT = .38f, VIEW_TOP = 1.35f;
     private static final float STANCE = .085f, HIP_H = .475f, HIPW = .072f, TORSO = .29f, SHW = .105f, UA = .15f, FA = .135f, TH = .23f, SH = .225f, ANK = .035f;
 
     // ------------------------------------------------------------------------------------------------------------ her state
@@ -600,8 +600,8 @@ public class NeonDancer extends View {
         mLastNanos = now;
         update(dt);
         if (mHasPose) {
-            // the view shows her from the hips (CUT) up, with room above for the notes (TOP): the floor below the view's bottom
-            float S = getHeight() / (TOP - CUT), cx = getWidth() / 2f, fy = getHeight() + CUT * S;
+            // the view shows her from the hips (VIEW_CUT) up, with room above for the notes (VIEW_TOP): the floor below the view's bottom
+            float S = getHeight() / (VIEW_TOP - VIEW_CUT), cx = getWidth() / 2f, fy = getHeight() + VIEW_CUT * S;
             int glow = hsl(t * 14, .95f, .62f);
             canvas.save();
             canvas.translate(cx, fy);

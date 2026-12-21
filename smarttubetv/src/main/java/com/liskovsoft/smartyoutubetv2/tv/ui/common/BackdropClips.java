@@ -438,13 +438,13 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         ViewGroup content = mActivity.findViewById(android.R.id.content);
         if (content == null || mVeil == null) return;
         int ch = content.getHeight() > 0 ? content.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
-        // zoomed in: her height about two thirds of the screen's, cut by its bottom edge at her hips (NeonDancer.CUT); the view as wide
+        // zoomed in: her height about two thirds of the screen's, cut by its bottom edge at her hips (NeonDancer.VIEW_CUT); the view as wide
         // as her arms and the notes need
         float unit = ch * .645f;
         mDancer = new NeonDancer(mActivity);
         mDancer.setAlpha(mFull ? 0f : 1f);
         content.addView(mDancer, content.indexOfChild(mVeil) + 1, new android.widget.FrameLayout.LayoutParams(Math.round(unit * 1.3f),
-                Math.round(unit * (NeonDancer.TOP - NeonDancer.CUT))));
+                Math.round(unit * (NeonDancer.VIEW_TOP - NeonDancer.VIEW_CUT))));
         placeDancer();
         content.post(this::placeDancer);     // (the title's place known once laid out)
     }

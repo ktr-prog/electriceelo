@@ -668,7 +668,7 @@ public class ModernPlaybackFragment extends PlaybackFragment {
                     g.setExtraLayoutSpace(getResources().getDisplayMetrics().heightPixels);
                     g.requestLayout();
                 }
-            }, 4000);
+            }, 2500);
         }
 
         // The base fragment may restore its own alignment (and the rows their alpha) when the overlay is shown again
@@ -718,7 +718,9 @@ public class ModernPlaybackFragment extends PlaybackFragment {
             if (view != null && view.getAlpha() != alpha && !Float.valueOf(alpha).equals(view.getTag(R.id.modern_action_group))) {
                 view.setTag(R.id.modern_action_group, alpha);
                 view.animate().cancel();
-                view.animate().alpha(alpha).setDuration(ModernTheme.ANIM_FAST_MS)
+                // (on a layer of its own while it fades: the controls are many views, faded each by each every frame they stuttered
+                // the move down to the suggestions over the playing video)
+                view.animate().alpha(alpha).setDuration(ModernTheme.ANIM_FAST_MS).withLayer()
                         .withEndAction(() -> view.setTag(R.id.modern_action_group, null));
             }
         }

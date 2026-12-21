@@ -176,16 +176,23 @@ public final class ModernStatePage {
         // in the middle between the logo and the letters under it: the text's line has room above its letters (its font's ascent over
         // the capitals, and the font padding), taken off the gap under the line
         rp.topMargin = (int) (22 * d);
+        // every line of text below one height (the line with an icon too, the code's row too): the gaps between them all the same
+        final int lineH;
         {
             android.graphics.Paint tp = new android.graphics.Paint();
             tp.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, textSp, context.getResources().getDisplayMetrics()));
             tp.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
             android.graphics.Rect cap = new android.graphics.Rect();
             tp.getTextBounds("H", 0, 1, cap);
-            android.graphics.Paint.FontMetrics fm = tp.getFontMetrics();
-            int above = Math.round(-fm.top + cap.top);       // (fm.top: the line's top incl. font padding; cap.top: the capitals' top, both < 0)
+            android.graphics.Paint.FontMetricsInt fm = tp.getFontMetricsInt();
+            int fontH = fm.bottom - fm.top;
+            int iconH = (int) (textSp * 1.15f * context.getResources().getDisplayMetrics().scaledDensity);
+            lineH = Math.max(fontH, iconH);
+            // over the capitals of the first line: half what the line has more than its font, the font's own room over the capitals
+            int above = (lineH - fontH) / 2 + (-fm.top + cap.top);
             rp.bottomMargin = Math.max(0, (int) (22 * d) - above);
         }
+        final int gap = (int) (8 * d);
         box.addView(rule, rp);
         // what takes the focus from the sidebar (see focus): the refresh button; nothing on the connected page
         android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
@@ -196,11 +203,11 @@ public final class ModernStatePage {
         if (data.connected()) {
             // "(tick) Mit dem Handy verbunden" / the phone's name / "Videos einfach vom Handy aus schicken."
             box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "# Mit dem Handy verbunden.",
-                    R.drawable.modern_ic_check_circle_big, textSp), lineParams(d, 0));
+                    R.drawable.modern_ic_check_circle_big, textSp), fixed(lineH, 0));
             if (data.device() != null) {
-                TextView device = line(context, d, data.device(), 32, 0xFFFFFFFF);
+                TextView device = line(context, d, data.device(), textSp, 0xFFFFFFFF);
                 device.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-                box.addView(device, lineParams(d, 10));
+                box.addView(device, fixed(lineH, gap));
             }
             // nothing to press here: right from the sidebar goes on to the top bar's first button (the download button)
             View forward = new View(context);
@@ -217,8 +224,8 @@ public final class ModernStatePage {
 
         // "Über (cast) mit dem Handy verbinden" / "oder den Code" / (code) (refresh) / "eingeben."
         box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "Über # mit dem Handy verbinden",
-                R.drawable.icon_cast, textSp), lineParams(d, 0));
-        box.addView(line(context, d, "oder den Code", textSp, 0xE6FFFFFF), lineParams(d, 4));
+                R.drawable.icon_cast, textSp), fixed(lineH, 0));
+        box.addView(line(context, d, "oder den Code", textSp, 0xE6FFFFFF), fixed(lineH, gap));
 
         android.widget.LinearLayout codeRow = new android.widget.LinearLayout(context);
         codeRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -258,13 +265,18 @@ public final class ModernStatePage {
         android.widget.LinearLayout.LayoutParams fp = new android.widget.LinearLayout.LayoutParams((int) (40 * d), (int) (40 * d));
         fp.setMarginStart((int) (16 * d));
         actions.addView(refresh, fp);
-        codeRow.addView(actions);
-        android.widget.LinearLayout.LayoutParams cp = lineParams(d, 12);
+        // the button (40 dp) doesn't make the row taller than a line: it reaches over it, above and below
+        codeRow.setClipChildren(false);
+        android.widget.LinearLayout.LayoutParams ap = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, (int) (40 * d));
+        ap.topMargin = ap.bottomMargin = (lineH - (int) (40 * d)) / 2;
+        codeRow.addView(actions, ap);
+        android.widget.LinearLayout.LayoutParams cp = fixed(lineH, gap);
         // the code in the middle of the lines (the button beside it sticks out on the right): a centered child is moved by its whole
         // margin, so half the button and its gap (measured in the emulator: with the whole, the code stood right of the middle)
         cp.setMarginStart((int) (28 * d));
         box.addView(codeRow, cp);
-        box.addView(line(context, d, "eingeben.", textSp, 0xE6FFFFFF), lineParams(d, 12));
+        box.addView(line(context, d, "eingeben.", textSp, 0xE6FFFFFF), fixed(lineH, gap));
         return page;
     }
 
@@ -374,6 +386,13 @@ public final class ModernStatePage {
         t.setGravity(android.view.Gravity.CENTER);
         t.setShadowLayer(12 * d, 0, 0, 0xAA000000);
         return t;
+    }
+
+    /** a line of the page: its height fixed (see lineH), so far from the one before */
+    private static android.widget.LinearLayout.LayoutParams fixed(int height, int top) {
+        android.widget.LinearLayout.LayoutParams p = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, height);
+        p.topMargin = top;
+        return p;
     }
 
     private static android.widget.LinearLayout.LayoutParams lineParams(float d, int topDp) {

@@ -45,7 +45,7 @@ public class ModernBrowseActivity extends LeanbackActivity {
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        box.addView(com.liskovsoft.smartyoutubetv2.tv.ui.modern.common.ModernStatePage.logo(this, d, 52));
+        box.addView(com.liskovsoft.smartyoutubetv2.tv.ui.modern.common.ModernStatePage.logo(this, d, 38));
         android.widget.ProgressBar spin = new android.widget.ProgressBar(this);
         spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xB3FFFFFF));
         android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams((int) (36 * d), (int) (36 * d));

@@ -210,13 +210,10 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         loadSearchResult(searchText);
     }
 
+    private String mRetriedSearch;
+
     private void loadSearchResult(String searchText) {
         Log.d(TAG, "Start search for '%s'", searchText);
-        // (what's searched now: typing on from it searches the new words, the same ones aren't searched twice)
-        if (searchText != null) {
-            mTypedQuery = searchText.trim();
-            mTypedSearched = mTypedQuery;
-        }
 
         disposeActions();
         getView().showProgressBar(true);
@@ -256,6 +253,13 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                             Log.e(TAG, "loadSearchData error: %s", error.getMessage());
                             if (getView() != null) {
                                 getView().showProgressBar(false);
+                            }
+                            // nothing came: tried once more a moment later (the same words still there)
+                            if (!anyResult[0] && searchText != null && !searchText.equals(mRetriedSearch)) {
+                                mRetriedSearch = searchText;
+                                com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(() -> {
+                                    if (getView() != null && searchText.equals(mSearchText)) loadSearchResult(searchText);
+                                }, 1500);
                             }
                         },
                         () -> {

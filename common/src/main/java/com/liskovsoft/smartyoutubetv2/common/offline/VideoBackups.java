@@ -261,80 +261,9 @@ public final class VideoBackups {
         return null;
     }
 
-    private static final java.util.regex.Pattern BRACKETS = java.util.regex.Pattern.compile("[\\(\\[\\{【「][^\\)\\]\\}】」]*[\\)\\]\\}】」]");
-    private static final java.util.regex.Pattern FEAT = java.util.regex.Pattern.compile("\\s(feat\\.?|ft\\.|featuring)\\s.*$");
-    private static final java.util.regex.Pattern EXTRAS = java.util.regex.Pattern.compile(
-            "\\b(offizielles musikvideo|offizielles video|official music video|official lyric video|official video|official audio|"
-            + "lyric video|lyrics video|music video|musikvideo|videoclip|with lyrics|lyrics|lyric|visualizer|remastered|remaster|hd|hq|4k)\\b");
-
     /**
-     * The song of a video, the same for its other uploads ("Künstler - Lied (Official Video)", "Lied - Künstler [Lyrics]", "Lied" by
-     * "Künstler VEVO"): its title without what's in brackets and the words of the kind of upload; null when its title isn't known
-     */
-    @Nullable
-    static String songKey(String videoId) {
-        String t = prefs().getString("title_" + videoId, null);
-        if (TextUtils.isEmpty(t)) {
-            File f = sSaved != null ? sSaved.get(videoId) : null;
-            t = f != null ? titleOf(f) : null;
-        }
-        if (TextUtils.isEmpty(t)) {
-            return null;
-        }
-        String s = t.toLowerCase(java.util.Locale.ROOT);
-        s = BRACKETS.matcher(s).replaceAll(" ");
-        int bar = s.indexOf('|');
-        if (bar > 0) s = s.substring(0, bar);
-        s = FEAT.matcher(s).replaceAll(" ");
-        s = EXTRAS.matcher(s).replaceAll(" ");
-        String[] parts = s.split("\\s[-–—~]\\s|\\s[-–—]|[-–—]\\s");
-        List<String> named = new ArrayList<>();
-        for (String part : parts) {
-            String n = plainKey(part).replace(" ", "");
-            if (!n.isEmpty()) named.add(n);
-        }
-        if (named.isEmpty()) {
-            return null;
-        }
-        if (named.size() >= 2) {
-            String a = named.get(0), b = named.get(1);
-            return a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a;
-        }
-        // the title only the song: with its channel (its "VEVO", "- Topic", "Official" left out)
-        String author = prefs().getString("author_" + videoId, null);
-        String a = author != null ? plainKey(author.toLowerCase(java.util.Locale.ROOT)
-                .replaceAll("vevo|- topic|official|offiziell", " ")) : "";
-        a = a.replace(" ", "");
-        String n = named.get(0);
-        if (a.isEmpty() || n.length() < 2) {
-            return null;
-        }
-        return n.compareTo(a) <= 0 ? n + "|" + a : a + "|" + n;
-    }
-
-    private static String plainKey(String s) {
-        return s.replaceAll("[^\\p{L}\\p{N}]+", " ").trim().replaceAll("\\s+", " ");
-    }
-
-    /** another saved video of the same song, or null */
-    @Nullable
-    private static String sameSong(Context context, String videoId) {
-        String key = songKey(videoId);
-        if (key == null) {
-            return null;
-        }
-        for (File f : all(context)) {
-            String id = idOf(f);
-            if (!id.equals(videoId) && key.equals(songKey(id))) {
-                return id;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * At the start: what's there twice goes. A second file of the same video (in the other folder, or with and without its title in
-     * the name), and of a song saved from two uploads the one played most (else the bigger) is kept, the plays of both on it.
+     * At the start: a second file of the very same video goes (in the other folder, or with and without its title in the name).
+     * Other uploads of a song are other videos: each kept.
      * @return something went
      */
     private static boolean dedupe(Context context) {
@@ -357,32 +286,6 @@ public final class VideoBackups {
                     changed = true;
                 }
             }
-        }
-        Map<String, List<String>> bySong = new HashMap<>();
-        for (String id : list.keySet()) {
-            String key = songKey(id);
-            if (key == null) continue;
-            List<String> ids = bySong.get(key);
-            if (ids == null) bySong.put(key, ids = new ArrayList<>());
-            ids.add(id);
-        }
-        for (List<String> ids : bySong.values()) {
-            if (ids.size() < 2) continue;
-            String keep = ids.get(0);
-            int sum = 0;
-            for (String id : ids) {
-                int p = prefs().getInt("plays_" + id, 0), pk = prefs().getInt("plays_" + keep, 0);
-                sum += p;
-                File f = list.get(id), fk = list.get(keep);
-                if (p > pk || (p == pk && f != null && fk != null && f.length() > fk.length())) keep = id;
-            }
-            for (String id : ids) {
-                if (id.equals(keep)) continue;
-                Log.i(TAG, "same song: " + id + " goes, " + keep + " kept");
-                delete(context, id);
-                changed = true;
-            }
-            prefs().edit().putInt("plays_" + keep, sum).apply();
         }
         return changed;
     }
@@ -809,12 +712,6 @@ public final class VideoBackups {
                     next = queue().get(0);
                 }
                 if (find(sContext, next) != null || onDisk(sContext, next) != null) {
-                    dequeue(next);
-                    continue;
-                }
-                String twin = sameSong(sContext, next);
-                if (twin != null) {
-                    Log.i(TAG, "not saved: " + next + " is the same song as " + twin);
                     dequeue(next);
                     continue;
                 }

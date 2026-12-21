@@ -485,11 +485,8 @@ public class ModernSearchFragment extends Fragment implements SearchView {
             }
         });
         mField.setOnEditorActionListener((v, actionId, event) -> {
-            // Electric Eel (Oma & Opa): whatever the keyboard's OK key is ("Fertig", "Los", "Weiter", its Enter): the search starts
-            if (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() != KeyEvent.ACTION_DOWN) {
-                return true;
-            }
-            if (actionId != EditorInfo.IME_NULL || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                 submit();
                 return true;
             }

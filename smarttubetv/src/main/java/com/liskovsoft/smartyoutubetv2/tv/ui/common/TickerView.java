@@ -78,7 +78,7 @@ public class TickerView extends View {
         int right = getWidth() - getPaddingRight();
         int width = right - left;
         if (width <= 0) return false;
-        float textWidth = mPaint.measureText(text);
+        float textWidth = width(text);
         Paint.FontMetrics fm = mPaint.getFontMetrics();
         float y = (getHeight() - (fm.descent - fm.ascent)) / 2f - fm.ascent;
         mPaint.setAlpha((int) (255 * alpha));
@@ -86,15 +86,50 @@ public class TickerView extends View {
         canvas.clipRect(left, 0, right, getHeight());
         boolean runs = textWidth > width;
         if (!runs) {
-            canvas.drawText(text, left + (width - textWidth) / 2f, y, mPaint);
+            draw(canvas, text, left + (width - textWidth) / 2f, y);
         } else {
             float span = textWidth + GAP_DP * mDp;
             float x = left - (mOffset % span);
-            canvas.drawText(text, x, y, mPaint);
-            canvas.drawText(text, x + span, y, mPaint);
+            draw(canvas, text, x, y);
+            draw(canvas, text, x + span, y);
         }
         canvas.restore();
         return runs;
+    }
+
+    // a "♪" at the start: as high as the letters (the symbol font's note is bigger than the text)
+    private static final String NOTE = "\u266A";
+    private final Paint mNotePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float mNoteFor = -1;
+
+    private void fitNote() {
+        if (mNoteFor == mPaint.getTextSize()) return;
+        mNoteFor = mPaint.getTextSize();
+        android.graphics.Rect cap = new android.graphics.Rect(), note = new android.graphics.Rect();
+        mPaint.getTextBounds("H", 0, 1, cap);
+        mNotePaint.set(mPaint);
+        mNotePaint.getTextBounds(NOTE, 0, 1, note);
+        if (note.height() > 0 && cap.height() > 0) {
+            mNotePaint.setTextSize(mPaint.getTextSize() * cap.height() / (float) note.height());
+        }
+    }
+
+    private float width(String text) {
+        if (!text.startsWith(NOTE)) return mPaint.measureText(text);
+        fitNote();
+        return mNotePaint.measureText(NOTE) + mPaint.measureText(text, 1, text.length());
+    }
+
+    private void draw(Canvas canvas, String text, float x, float y) {
+        if (!text.startsWith(NOTE)) {
+            canvas.drawText(text, x, y, mPaint);
+            return;
+        }
+        fitNote();
+        mNotePaint.setColor(mPaint.getColor());
+        mNotePaint.setAlpha(mPaint.getAlpha());
+        canvas.drawText(NOTE, x, y, mNotePaint);
+        canvas.drawText(text, 1, text.length(), x + mNotePaint.measureText(NOTE), y, mPaint);
     }
 
     @Override

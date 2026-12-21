@@ -322,7 +322,7 @@ public final class ModernStatePage {
 
     /** the logo at the top (where "Dein YouTube. Deine Regeln." was) */
     private static View headline(Context context, float d) {
-        return logo(context, d, 56);
+        return logo(context, d, 40);
     }
 
     /** the logo, so high (dp), as wide as it is */

@@ -220,6 +220,16 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         mic.setImageResource(R.drawable.modern_ic_offline_download);
         mic.setContentDescription("Offline gespeicherte Videos");
         mic.setOnClickListener(v -> com.liskovsoft.smartyoutubetv2.tv.ui.common.OfflineDialog.show(requireActivity()));
+        // Electric Eel (Oma & Opa): the download button and the search box white while the remote is on them (as the other
+        // buttons), their icon and text dark then
+        whiteWhenFocused(mic, true);
+        whiteWhenFocused(mSearchBox, false);
+        mSearchBox.setTextColor(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_focused}, {}},
+                new int[] {0xFF0F0F0F, 0xE6FFFFFF}));
+        if (mic instanceof androidx.appcompat.widget.AppCompatImageView) {
+            androidx.core.widget.ImageViewCompat.setImageTintList((ImageView) mic, new android.content.res.ColorStateList(
+                    new int[][] {{android.R.attr.state_focused}, {}}, new int[] {0xFF0F0F0F, 0xE6FFFFFF}));
+        }
         mSearchBox.setOnClickListener(v -> {
             com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.handOffToSearch();
             if (isChannelsSearch() || isSectionSearch()) {
@@ -715,6 +725,23 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             mHandler.postDelayed(this, 1000);
         }
     };
+
+    /** a pill (or a circle) see-through white, white while focused */
+    private void whiteWhenFocused(View v, boolean circle) {
+        float r = getResources().getDisplayMetrics().density * 100;
+        android.graphics.drawable.GradientDrawable on = new android.graphics.drawable.GradientDrawable();
+        android.graphics.drawable.GradientDrawable off = new android.graphics.drawable.GradientDrawable();
+        for (android.graphics.drawable.GradientDrawable g : new android.graphics.drawable.GradientDrawable[] {on, off}) {
+            if (circle) g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            else g.setCornerRadius(r);
+        }
+        on.setColor(0xFFF1F1F1);
+        off.setColor(0x26FFFFFF);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[] {android.R.attr.state_focused}, on);
+        bg.addState(new int[] {}, off);
+        v.setBackground(bg);
+    }
 
     /** the title keeps to its own place on the right: from past the search box (with a gap) to the screen's edge */
     private boolean mRailOpen;

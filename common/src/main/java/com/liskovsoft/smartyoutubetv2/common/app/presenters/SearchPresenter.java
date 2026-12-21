@@ -210,29 +210,40 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         loadSearchResult(searchText);
     }
 
+    private int mSearchGen;
+
     /**
-     * Electric Eel (Oma & Opa): the app's own search gave nothing (refused, or an answer it can't read): YouTube asked as its web page
-     * asks; nothing from that either: a short note why (it was silent before, the screen just stayed empty)
+     * Electric Eel (Oma & Opa): YouTube asked as its web page asks (see VideoBackups.webSearch), at the same time as the app's own
+     * search: its videos shown if they come first; neither brings any: a short note why (it was silent before)
      */
-    private void webSearch(String searchText) {
+    private void webSearch(String searchText, int gen, boolean[] st) {
         if (searchText == null || searchText.trim().isEmpty() || getContext() == null) return;
         android.content.Context context = getContext();
         new Thread(() -> {
             java.util.List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> found =
                     com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.webSearch(context, searchText);
-            String why = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.sWebSearchError;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (getView() == null || !searchText.equals(mSearchText)) return;
+                if (getView() == null || gen != mSearchGen) return;
                 if (found != null && !found.isEmpty()) {
+                    if (st[0]) return;          // the app's own are there already
+                    st[1] = true;
                     VideoGroup group = VideoGroup.from(found);
                     group.setTitle("Ergebnisse");
+                    getView().showProgressBar(false);
                     getView().updateSearch(group);
                 } else {
-                    com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(context,
-                            "YouTube-Suche hat nichts geliefert" + (why != null ? " (" + why + ")" : ""));
+                    st[3] = true;
+                    if (!st[0] && st[2]) nothingFound(searchText);
                 }
             });
         }, "web-search").start();
+    }
+
+    private void nothingFound(String searchText) {
+        if (getContext() == null) return;
+        String why = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.sWebSearchError;
+        com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(getContext(),
+                "YouTube-Suche hat nichts geliefert" + (why != null ? " (" + why + ")" : ""));
     }
 
     private void loadSearchResult(String searchText) {
@@ -254,7 +265,11 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
             getView().updateSearch(offlineGroup);
         }
         final boolean[] anyResult = {!offline.isEmpty()};
-        final boolean[] online = {false};       // anything from YouTube
+        // Electric Eel (Oma & Opa): two ways at once, the first to bring videos shown (the app's own one was slow or refused):
+        // [0] the app's results shown, [1] the web search's shown, [2] the app's search over, [3] the web search over without videos
+        final boolean[] st = new boolean[4];
+        final int gen = ++mSearchGen;
+        webSearch(searchText, gen, st);
 
         // Electric Eel (Oma & Opa): the results as they come (not after the hidden-video lookups for each of them: they waited)
         mLoadAction = contentService.getSearchObserve(searchText,
@@ -263,11 +278,12 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                 .subscribe(
                         mediaGroups -> {
                             Log.d(TAG, "Receiving results for '%s'", searchText);
+                            if (st[1]) return;          // the web search's are there already
                             for (MediaGroup mediaGroup : mediaGroups) {
                                 VideoGroup group = VideoGroup.from(mediaGroup);
                                 if (withoutPlaylists(group)) continue;
                                 anyResult[0] = true;
-                                online[0] = true;
+                                st[0] = true;
                                 startPlayFirstVideo(group);
                                 getView().updateSearch(group);
                                 mBrowseProcessor.process(group);
@@ -279,14 +295,15 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
-                            // nothing from YouTube: asked the way its web page asks (see VideoBackups.webSearch)
-                            if (!online[0]) webSearch(searchText);
+                            st[2] = true;
+                            if (!st[0] && !st[1] && st[3]) nothingFound(searchText);
                         },
                         () -> {
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
-                            if (!online[0]) webSearch(searchText);
+                            st[2] = true;
+                            if (!st[0] && !st[1] && st[3]) nothingFound(searchText);
                         }
                 );
     }

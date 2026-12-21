@@ -130,6 +130,8 @@ public class ModernPlaybackFragment extends PlaybackFragment {
 
         HorizontalGridView grid = ((ListRowPresenter.ViewHolder) holder).getGridView();
         grid.addOnScrollListener(mImagesWhileScrolling);
+        // (the cards a little past the screen's edge made ahead too: moving along the row doesn't wait for them)
+        grid.setExtraLayoutSpace(getResources().getDisplayMetrics().widthPixels / 2);
         int margin = getResources().getDimensionPixelSize(R.dimen.modern_player_margin);
         grid.setPadding(margin, getResources().getDimensionPixelSize(R.dimen.modern_tile_top_margin), margin, grid.getPaddingBottom());
         grid.setClipToPadding(false);
@@ -658,6 +660,15 @@ public class ModernPlaybackFragment extends PlaybackFragment {
             mRowsGrid = (VerticalGridView) view;
             mRowsGrid.addOnChildViewHolderSelectedListener(mRowSelected);
             mRowsGrid.addOnScrollListener(mImagesWhileScrolling);
+            // Electric Eel (Oma & Opa): the suggestions' rows under the controls made (views, cards, their pictures) a while after
+            // the video started, not at the first move down to them (only the first time stuttered: then they were there)
+            final VerticalGridView g = mRowsGrid;
+            g.postDelayed(() -> {
+                if (g == mRowsGrid && getContext() != null) {
+                    g.setExtraLayoutSpace(getResources().getDisplayMetrics().heightPixels);
+                    g.requestLayout();
+                }
+            }, 4000);
         }
 
         // The base fragment may restore its own alignment (and the rows their alpha) when the overlay is shown again

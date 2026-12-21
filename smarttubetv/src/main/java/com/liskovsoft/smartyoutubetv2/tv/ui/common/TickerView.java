@@ -134,10 +134,13 @@ public class TickerView extends View {
         p.lineTo(s2, top2 + bt);
         p.lineTo(s1 - st, top1 + bt);
         p.close();
-        // as high as the capitals in all: the right stem's top a touch over them, so all moved down by that
-        android.graphics.Matrix down = new android.graphics.Matrix();
-        down.setTranslate(0, h * 0.08f);
-        p.transform(down);
+        // its middle on the middle of the capitals (between the line and their tops), so it stands centred beside the title
+        android.graphics.RectF b = new android.graphics.RectF();
+        p.computeBounds(b, true);
+        float capMid = cap.height() > 0 ? (cap.top + cap.bottom) / 2f : -h / 2f;
+        android.graphics.Matrix move = new android.graphics.Matrix();
+        move.setTranslate(0, capMid - (b.top + b.bottom) / 2f);
+        p.transform(move);
     }
 
     private float noteAdvance() {

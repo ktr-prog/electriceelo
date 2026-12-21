@@ -84,9 +84,9 @@ public class ModernPlaybackFragment extends PlaybackFragment {
 
     @Override
     protected LongClickPresenter onCreateCardPresenter(CardHold imageHold) {
-        ModernCardPresenter presenter = new ModernCardPresenter(R.dimen.modern_player_tile_width, R.dimen.modern_player_tile_thumb_height);
-        presenter.enableImageHold(imageHold);
-        return presenter;
+        // Electric Eel (Oma & Opa): over the playing video the cards come at once, their pictures when they're in (no waiting for
+        // all of a row's pictures: scrolling down to them stuttered)
+        return new ModernCardPresenter(R.dimen.modern_player_tile_width, R.dimen.modern_player_tile_thumb_height);
     }
 
     @Override
@@ -99,9 +99,7 @@ public class ModernPlaybackFragment extends PlaybackFragment {
      */
     @Override
     protected LongClickPresenter onCreateChaptersPresenter(CardHold imageHold) {
-        ModernCardPresenter presenter = new ModernCardPresenter(R.dimen.modern_player_chapter_width, R.dimen.modern_player_chapter_thumb_height);
-        presenter.enableImageHold(imageHold);
-        return presenter;
+        return new ModernCardPresenter(R.dimen.modern_player_chapter_width, R.dimen.modern_player_chapter_thumb_height);
     }
 
     @Override
@@ -131,6 +129,7 @@ public class ModernPlaybackFragment extends PlaybackFragment {
         }
 
         HorizontalGridView grid = ((ListRowPresenter.ViewHolder) holder).getGridView();
+        grid.addOnScrollListener(mImagesWhileScrolling);
         int margin = getResources().getDimensionPixelSize(R.dimen.modern_player_margin);
         grid.setPadding(margin, getResources().getDimensionPixelSize(R.dimen.modern_tile_top_margin), margin, grid.getPaddingBottom());
         grid.setClipToPadding(false);
@@ -607,6 +606,45 @@ public class ModernPlaybackFragment extends PlaybackFragment {
     }
 
     /**
+     * Electric Eel (Oma & Opa): while the rows move (down to the suggestions, along a row) no pictures are decoded: they come a
+     * moment after it stops (the moving stuttered over the playing video while they came in)
+     */
+    private final java.util.Set<RecyclerView> mScrolling = new java.util.HashSet<>();
+    private final Runnable mResumeImages = () -> {
+        if (mScrolling.isEmpty() && getContext() != null) {
+            try {
+                com.bumptech.glide.Glide.with(requireContext()).resumeRequests();
+            } catch (Throwable ignored) {
+            }
+        }
+    };
+    private final RecyclerView.OnScrollListener mImagesWhileScrolling = new RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrollStateChanged(@NonNull RecyclerView rv, int state) {
+            if (getContext() == null) return;
+            if (state == RecyclerView.SCROLL_STATE_IDLE) {
+                mScrolling.remove(rv);
+                rv.removeCallbacks(mResumeImages);
+                rv.postDelayed(mResumeImages, 150);
+            } else {
+                mScrolling.add(rv);
+                try {
+                    com.bumptech.glide.Glide.with(requireContext()).pauseRequests();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    };
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        // (never left paused)
+        mScrolling.clear();
+        mResumeImages.run();
+    }
+
+    /**
      * Controls row starts at the top of the screen, suggestions peek from the bottom.
      */
     private void styleRowsGrid(View root) {
@@ -619,6 +657,7 @@ public class ModernPlaybackFragment extends PlaybackFragment {
         if (view != mRowsGrid) {
             mRowsGrid = (VerticalGridView) view;
             mRowsGrid.addOnChildViewHolderSelectedListener(mRowSelected);
+            mRowsGrid.addOnScrollListener(mImagesWhileScrolling);
         }
 
         // The base fragment may restore its own alignment (and the rows their alpha) when the overlay is shown again

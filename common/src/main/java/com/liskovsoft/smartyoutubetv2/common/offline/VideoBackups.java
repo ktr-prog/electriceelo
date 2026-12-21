@@ -1651,6 +1651,111 @@ public final class VideoBackups {
         return v;
     }
 
+    /** why the last web search gave nothing (for a short note on the screen), null when it worked */
+    @Nullable
+    public static volatile String sWebSearchError;
+
+    /**
+     * YouTube's search as its web page asks it (a second way: the app's own search can be refused, e.g. as "automated queries"):
+     * the videos of the first page, null when it didn't answer. Off the screen's thread.
+     */
+    @Nullable
+    public static List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> webSearch(Context context, String query) {
+        init(context);
+        sWebSearchError = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                String visitor = visitorData(attempt > 0);
+                org.json.JSONObject client = new org.json.JSONObject().put("clientName", "WEB").put("clientVersion", "2.20251217.01.00")
+                        .put("hl", "de").put("gl", "DE").put("userAgent", WEB_UA);
+                if (visitor != null) client.put("visitorData", visitor);
+                org.json.JSONObject body = new org.json.JSONObject().put("context", new org.json.JSONObject().put("client", client))
+                        .put("query", query).put("params", "EgIQAQ==");       // (videos only)
+                Map<String, String> hd = new LinkedHashMap<>();
+                hd.put("Content-Type", "application/json");
+                hd.put("X-YouTube-Client-Name", "1");
+                hd.put("X-YouTube-Client-Version", "2.20251217.01.00");
+                hd.put("Origin", "https://www.youtube.com");
+                hd.put("User-Agent", WEB_UA);
+                hd.put("Accept-Language", "de-DE,de;q=0.9");
+                if (visitor != null) hd.put("X-Goog-Visitor-Id", visitor);
+                String[] r = http("POST", "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", hd, body.toString());
+                if (!"200".equals(r[0])) {
+                    sWebSearchError = "HTTP " + r[0] + (r[1].contains("automated queries") ? " (als automatisch abgelehnt)" : "");
+                    continue;
+                }
+                List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> out = new ArrayList<>();
+                collectVideos(new org.json.JSONObject(r[1]), out, new java.util.HashSet<>());
+                if (out.isEmpty()) sWebSearchError = "keine Videos in der Antwort";
+                return out;
+            } catch (Throwable e) {
+                sWebSearchError = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
+                Log.w(TAG, "web search: " + e);
+            }
+        }
+        return null;
+    }
+
+    /** the videos anywhere in a search answer: its "videoRenderer"s, and its "lockupViewModel"s of videos (the newer form) */
+    private static void collectVideos(Object node, List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> out, java.util.Set<String> seen) {
+        if (out.size() >= 40) return;
+        if (node instanceof org.json.JSONArray) {
+            org.json.JSONArray a = (org.json.JSONArray) node;
+            for (int i = 0; i < a.length(); i++) collectVideos(a.opt(i), out, seen);
+            return;
+        }
+        if (!(node instanceof org.json.JSONObject)) return;
+        org.json.JSONObject o = (org.json.JSONObject) node;
+        org.json.JSONObject vr = o.optJSONObject("videoRenderer");
+        if (vr != null && vr.has("videoId")) {
+            String id = vr.optString("videoId");
+            if (seen.add(id)) {
+                com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v = new com.liskovsoft.smartyoutubetv2.common.app.models.data.Video();
+                v.videoId = id;
+                v.title = runs(vr.optJSONObject("title"));
+                v.author = runs(vr.optJSONObject("ownerText"));
+                if (TextUtils.isEmpty(v.author)) v.author = runs(vr.optJSONObject("longBylineText"));
+                v.secondTitle = v.author;
+                if (vr.optJSONObject("lengthText") == null) {
+                    return;         // no length: a live stream (left out)
+                }
+                v.cardImageUrl = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+                v.bgImageUrl = v.cardImageUrl;
+                if (!TextUtils.isEmpty(v.title)) out.add(v);
+            }
+            return;
+        }
+        org.json.JSONObject lv = o.optJSONObject("lockupViewModel");
+        if (lv != null && "LOCKUP_CONTENT_TYPE_VIDEO".equals(lv.optString("contentType")) && lv.has("contentId")) {
+            String id = lv.optString("contentId");
+            if (seen.add(id)) {
+                com.liskovsoft.smartyoutubetv2.common.app.models.data.Video v = new com.liskovsoft.smartyoutubetv2.common.app.models.data.Video();
+                v.videoId = id;
+                org.json.JSONObject md = lv.optJSONObject("metadata");
+                md = md != null ? md.optJSONObject("lockupMetadataViewModel") : null;
+                org.json.JSONObject t = md != null ? md.optJSONObject("title") : null;
+                v.title = t != null ? t.optString("content", null) : null;
+                v.cardImageUrl = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+                v.bgImageUrl = v.cardImageUrl;
+                if (!TextUtils.isEmpty(v.title)) out.add(v);
+            }
+            return;
+        }
+        java.util.Iterator<String> keys = o.keys();
+        while (keys.hasNext()) collectVideos(o.opt(keys.next()), out, seen);
+    }
+
+    @Nullable
+    private static String runs(@Nullable org.json.JSONObject t) {
+        if (t == null) return null;
+        if (t.has("simpleText")) return t.optString("simpleText");
+        org.json.JSONArray r = t.optJSONArray("runs");
+        if (r == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < r.length(); i++) b.append(r.optJSONObject(i) != null ? r.optJSONObject(i).optString("text") : "");
+        return b.toString();
+    }
+
     /** the offline page: all saved videos, the ones played most first */
     public static List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> offlineVideos(Context context) {
         List<String> ids = new ArrayList<>();

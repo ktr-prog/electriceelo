@@ -435,8 +435,9 @@ public class ModernVideoCard extends LinearLayout implements ScreensaverManager.
             if (mKind == KIND_VIDEO && mVideo != null && mVideo.videoId != null) {
                 if (mPreviewType != MainUIData.CARD_PREVIEW_DISABLED) {
                     Utils.postDelayed(mStartPreview, PREVIEW_START_DELAY_MS);
-                } else {
+                } else if (!inPlayer()) {
                     // The inline preview loads the video itself
+                    // (Electric Eel: not over the playing video: its line and the device are the video's)
                     Utils.postDelayed(mPrefetch, VideoLoaderController.FOCUS_PREFETCH_DWELL_MS);
                 }
             }
@@ -491,6 +492,16 @@ public class ModernVideoCard extends LinearLayout implements ScreensaverManager.
      * The focus rests on the video: its formats are fetched ahead, so it opens without waiting for them (see
      * VideoLoaderController#prefetchFocused)
      */
+    /** the card is one of the player's suggestions */
+    private boolean inPlayer() {
+        android.content.Context c = getContext();
+        while (c instanceof android.content.ContextWrapper) {
+            if (c instanceof com.liskovsoft.smartyoutubetv2.tv.ui.playback.PlaybackActivity) return true;
+            c = ((android.content.ContextWrapper) c).getBaseContext();
+        }
+        return false;
+    }
+
     private void prefetch() {
         if (mVideo != null && (hasFocus() || isFocused()) && Skins.getTraits().prefetchesFocusedVideo()) {
             VideoLoaderController.prefetchFocused(mVideo);

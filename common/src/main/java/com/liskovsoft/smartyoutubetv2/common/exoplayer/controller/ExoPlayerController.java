@@ -1571,6 +1571,7 @@ public class ExoPlayerController implements Player.EventListener {
     
     public void setPlayer(SimpleExoPlayer player) {
         mPlayer = player;
+        sFadeOutOnRelease = false;      // (a new player: not leaving)
         // A new player starts at its default speed
         mRequestedSpeed = -1;
         player.addListener(this);
@@ -2199,6 +2200,9 @@ public class ExoPlayerController implements Player.EventListener {
         return false;
     }
 
+    /** Electric Eel (Oma & Opa): the next release is the player left for the start screen: its sound fades out (see releasePlayer) */
+    public static volatile boolean sFadeOutOnRelease;
+
     private void releasePlayer() {
         Utils.removeCallbacks(mHealthCheck);
         cancelKeyframeRecheck();
@@ -2231,6 +2235,37 @@ public class ExoPlayerController implements Player.EventListener {
 
             mPlayer.removeListener(this);
             mPlayer.removeAnalyticsListener(mDiagnosticsListener);
+            if (sFadeOutOnRelease && !mIsEmbed) {
+                // Electric Eel (Oma & Opa): the player left for the start screen: its sound fades out (0.9 s) under the start screen's
+                // coming in, as from the search, then it goes (its picture went with the screen)
+                sFadeOutOnRelease = false;
+                final SimpleExoPlayer p = mPlayer;
+                p.clearVideoSurface();
+                final float from = p.getVolume();
+                final long t0 = android.os.SystemClock.uptimeMillis();
+                final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+                h.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        float k = 1f - Math.min(1f, (android.os.SystemClock.uptimeMillis() - t0) / 900f);
+                        try {
+                            p.setVolume(from * k * k);
+                        } catch (Throwable ignored) {
+                        }
+                        if (k > 0f) {
+                            h.postDelayed(this, 30);
+                            return;
+                        }
+                        try {
+                            p.stop(true);
+                            p.release();
+                            HeapContents.onPlayerReleased(p);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+                return;
+            }
             mPlayer.stop(true); // Cause input lags due to high cpu load?
             mPlayer.clearVideoSurface();
             mPlayer.release();

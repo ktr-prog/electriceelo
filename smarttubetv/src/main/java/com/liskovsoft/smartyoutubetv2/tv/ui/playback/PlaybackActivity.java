@@ -229,6 +229,8 @@ public class PlaybackActivity extends LeanbackActivity {
 
     @Override
     public void finishReally() {
+        // Electric Eel (Oma & Opa): back to the start screen: the video's sound fades out as the start screen comes (not cut)
+        com.liskovsoft.smartyoutubetv2.common.exoplayer.controller.ExoPlayerController.sFadeOutOnRelease = true;
         super.finishReally();
 
         mPlaybackFragment.onFinish();

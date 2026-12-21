@@ -704,7 +704,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
                 // only its title (the whole card looked for its file and picture on the disk: on the screen's thread, at each piece)
                 com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.init(getContext());
                 String title = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.titleFor(getContext(), id);
-                mNowPlaying.setTitle("♪  " + (title != null ? title : ""));
+                mNowPlaying.setTitle("\u266B " + (title != null ? title : ""));
             }
             // (between two pieces the title stays: the next one takes its place)
             // no piece yet (none saved): nothing there to go to with the remote (an empty pill was focused)

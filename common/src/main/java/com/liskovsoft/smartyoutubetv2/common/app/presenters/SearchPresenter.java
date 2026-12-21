@@ -210,7 +210,30 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         loadSearchResult(searchText);
     }
 
-    private String mRetriedSearch;
+    /**
+     * Electric Eel (Oma & Opa): the app's own search gave nothing (refused, or an answer it can't read): YouTube asked as its web page
+     * asks; nothing from that either: a short note why (it was silent before, the screen just stayed empty)
+     */
+    private void webSearch(String searchText) {
+        if (searchText == null || searchText.trim().isEmpty() || getContext() == null) return;
+        android.content.Context context = getContext();
+        new Thread(() -> {
+            java.util.List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> found =
+                    com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.webSearch(context, searchText);
+            String why = com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.sWebSearchError;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (getView() == null || !searchText.equals(mSearchText)) return;
+                if (found != null && !found.isEmpty()) {
+                    VideoGroup group = VideoGroup.from(found);
+                    group.setTitle("Ergebnisse");
+                    getView().updateSearch(group);
+                } else {
+                    com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(context,
+                            "YouTube-Suche hat nichts geliefert" + (why != null ? " (" + why + ")" : ""));
+                }
+            });
+        }, "web-search").start();
+    }
 
     private void loadSearchResult(String searchText) {
         Log.d(TAG, "Start search for '%s'", searchText);
@@ -231,6 +254,7 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
             getView().updateSearch(offlineGroup);
         }
         final boolean[] anyResult = {!offline.isEmpty()};
+        final boolean[] online = {false};       // anything from YouTube
 
         // Electric Eel (Oma & Opa): the results as they come (not after the hidden-video lookups for each of them: they waited)
         mLoadAction = contentService.getSearchObserve(searchText,
@@ -243,6 +267,7 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                                 VideoGroup group = VideoGroup.from(mediaGroup);
                                 if (withoutPlaylists(group)) continue;
                                 anyResult[0] = true;
+                                online[0] = true;
                                 startPlayFirstVideo(group);
                                 getView().updateSearch(group);
                                 mBrowseProcessor.process(group);
@@ -254,18 +279,14 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
-                            // nothing came: tried once more a moment later (the same words still there)
-                            if (!anyResult[0] && searchText != null && !searchText.equals(mRetriedSearch)) {
-                                mRetriedSearch = searchText;
-                                com.liskovsoft.smartyoutubetv2.common.utils.Utils.postDelayed(() -> {
-                                    if (getView() != null && searchText.equals(mSearchText)) loadSearchResult(searchText);
-                                }, 1500);
-                            }
+                            // nothing from YouTube: asked the way its web page asks (see VideoBackups.webSearch)
+                            if (!online[0]) webSearch(searchText);
                         },
                         () -> {
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
+                            if (!online[0]) webSearch(searchText);
                         }
                 );
     }

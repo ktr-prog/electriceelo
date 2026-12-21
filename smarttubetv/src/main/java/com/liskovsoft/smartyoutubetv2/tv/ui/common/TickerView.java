@@ -97,27 +97,57 @@ public class TickerView extends View {
         return runs;
     }
 
-    // a "♪" at the start: as high as the letters (the symbol font's note is bigger than the text)
-    private static final String NOTE = "\u266A";
+    // a "♫" at the start: a double note drawn here (a font's note is bigger or smaller than the letters, by the font): as high as the
+    // capitals, sitting on the line as they do
+    private static final String NOTE = "\u266B";
     private final Paint mNotePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float mNoteFor = -1;
+    private final android.graphics.Path mNotePath = new android.graphics.Path();
+    private float mNoteFor = -1, mNoteW, mNoteH;
 
     private void fitNote() {
         if (mNoteFor == mPaint.getTextSize()) return;
         mNoteFor = mPaint.getTextSize();
-        android.graphics.Rect cap = new android.graphics.Rect(), note = new android.graphics.Rect();
+        android.graphics.Rect cap = new android.graphics.Rect();
         mPaint.getTextBounds("H", 0, 1, cap);
-        mNotePaint.set(mPaint);
-        mNotePaint.getTextBounds(NOTE, 0, 1, note);
-        if (note.height() > 0 && cap.height() > 0) {
-            mNotePaint.setTextSize(mPaint.getTextSize() * cap.height() / (float) note.height());
+        mNoteH = cap.height() > 0 ? cap.height() * 1.08f : mPaint.getTextSize() * 0.75f;
+        mNoteW = mNoteH * 0.92f;
+        float h = mNoteH, w = mNoteW, rx = w * 0.2f, ry = h * 0.145f, st = Math.max(1f, h * 0.085f), bt = h * 0.2f;
+        // (in the note's own place: x from 0, y from the baseline 0 up to -h)
+        android.graphics.Path p = mNotePath;
+        p.reset();
+        float lx = rx, ly = -ry * 0.9f, rxc = w - rx, ryc = -ry * 0.9f - h * 0.1f;
+        for (float[] head : new float[][] {{lx, ly}, {rxc, ryc}}) {
+            android.graphics.RectF o = new android.graphics.RectF(head[0] - rx, head[1] - ry, head[0] + rx, head[1] + ry);
+            android.graphics.Path e = new android.graphics.Path();
+            e.addOval(o, android.graphics.Path.Direction.CW);
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setRotate(-22, head[0], head[1]);
+            e.transform(m);
+            p.addPath(e);
         }
+        // the stems from the heads' right sides up, the beam across their tops (a little higher on the right)
+        float s1 = lx + rx * 0.82f, s2 = rxc + rx * 0.82f, top1 = -h, top2 = -h - h * 0.08f;
+        p.addRect(s1 - st, top1 + bt * 0.5f, s1, ly - ry * 0.2f, android.graphics.Path.Direction.CW);
+        p.addRect(s2 - st, top2 + bt * 0.5f, s2, ryc - ry * 0.2f, android.graphics.Path.Direction.CW);
+        p.moveTo(s1 - st, top1);
+        p.lineTo(s2, top2);
+        p.lineTo(s2, top2 + bt);
+        p.lineTo(s1 - st, top1 + bt);
+        p.close();
+        // as high as the capitals in all: the right stem's top a touch over them, so all moved down by that
+        android.graphics.Matrix down = new android.graphics.Matrix();
+        down.setTranslate(0, h * 0.08f);
+        p.transform(down);
+    }
+
+    private float noteAdvance() {
+        return mNoteW + mPaint.getTextSize() * 0.12f;
     }
 
     private float width(String text) {
         if (!text.startsWith(NOTE)) return mPaint.measureText(text);
         fitNote();
-        return mNotePaint.measureText(NOTE) + mPaint.measureText(text, 1, text.length());
+        return noteAdvance() + mPaint.measureText(text, 1, text.length());
     }
 
     private void draw(Canvas canvas, String text, float x, float y) {
@@ -126,10 +156,13 @@ public class TickerView extends View {
             return;
         }
         fitNote();
-        mNotePaint.setColor(mPaint.getColor());
-        mNotePaint.setAlpha(mPaint.getAlpha());
-        canvas.drawText(NOTE, x, y, mNotePaint);
-        canvas.drawText(text, 1, text.length(), x + mNotePaint.measureText(NOTE), y, mPaint);
+        mNotePaint.set(mPaint);
+        mNotePaint.setStyle(Paint.Style.FILL);
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.drawPath(mNotePath, mNotePaint);
+        canvas.restore();
+        canvas.drawText(text, 1, text.length(), x + noteAdvance(), y, mPaint);
     }
 
     @Override

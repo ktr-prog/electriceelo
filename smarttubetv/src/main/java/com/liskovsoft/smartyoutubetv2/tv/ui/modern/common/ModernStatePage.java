@@ -173,8 +173,19 @@ public final class ModernStatePage {
         View rule = new View(context);
         rule.setBackgroundColor(0x55FFFFFF);
         android.widget.LinearLayout.LayoutParams rp = new android.widget.LinearLayout.LayoutParams((int) (56 * d), Math.max(1, (int) (2 * d)));
+        // in the middle between the logo and the letters under it: the text's line has room above its letters (its font's ascent over
+        // the capitals, and the font padding), taken off the gap under the line
         rp.topMargin = (int) (22 * d);
-        rp.bottomMargin = (int) (22 * d);
+        {
+            android.graphics.Paint tp = new android.graphics.Paint();
+            tp.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, textSp, context.getResources().getDisplayMetrics()));
+            tp.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            android.graphics.Rect cap = new android.graphics.Rect();
+            tp.getTextBounds("H", 0, 1, cap);
+            android.graphics.Paint.FontMetrics fm = tp.getFontMetrics();
+            int above = Math.round(-fm.top + cap.top);       // (fm.top: the line's top incl. font padding; cap.top: the capitals' top, both < 0)
+            rp.bottomMargin = Math.max(0, (int) (22 * d) - above);
+        }
         box.addView(rule, rp);
         // what takes the focus from the sidebar (see focus): the refresh button; nothing on the connected page
         android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
@@ -212,8 +223,8 @@ public final class ModernStatePage {
         android.widget.LinearLayout codeRow = new android.widget.LinearLayout(context);
         codeRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
         codeRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        // the code: text, not a button (as big as the headline, a touch apart)
-        TextView code = line(context, d, data.code(), 36, 0xFFFFFFFF);
+        // the code: text, not a button (as big as the lines around it, a touch apart)
+        TextView code = line(context, d, data.code(), textSp, 0xFFFFFFFF);
         code.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         code.setLetterSpacing(0.08f);
         codeRow.addView(code);

@@ -102,11 +102,13 @@ public abstract class LeanbackActivity extends MotherActivity {
         }
 
         Utils.postDelayed(mRestoreWindowFocus, WINDOW_FOCUS_CHECK_MS);
+        com.liskovsoft.smartyoutubetv2.common.diagnostics.StallMeter.onResume(this);    // Electric Eel: the stutters, when on
     }
 
     @Override
     protected void onPause() {
         ScreenHandoff.clearTop(this);
+        com.liskovsoft.smartyoutubetv2.common.diagnostics.StallMeter.onPause(this);
         super.onPause();
 
         Utils.removeCallbacks(mRestoreWindowFocus);

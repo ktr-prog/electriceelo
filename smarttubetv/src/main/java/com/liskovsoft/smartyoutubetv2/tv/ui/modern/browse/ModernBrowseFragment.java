@@ -220,12 +220,14 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         mic.setImageResource(R.drawable.modern_ic_offline_download);
         mic.setContentDescription("Offline gespeicherte Videos");
         mic.setOnClickListener(v -> com.liskovsoft.smartyoutubetv2.tv.ui.common.OfflineDialog.show(requireActivity()));
-        // Electric Eel (Oma & Opa): the download button and the search box lit as the Verbinden page's refresh button: see-through
-        // white, a little brighter with a thin white ring while the remote is on them; icon and text stay white
+        // Electric Eel (Oma & Opa): the download button and the search box white while the remote is on them, their icon and text
+        // dark then
         ringWhenFocused(mic, true);
         ringWhenFocused(mSearchBox, false);
-        mSearchBox.setTextColor(0xE6FFFFFF);
-        androidx.core.widget.ImageViewCompat.setImageTintList(mic, android.content.res.ColorStateList.valueOf(0xE6FFFFFF));
+        mSearchBox.setTextColor(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_focused}, {}},
+                new int[] {0xFF0F0F0F, 0xE6FFFFFF}));
+        androidx.core.widget.ImageViewCompat.setImageTintList(mic, new android.content.res.ColorStateList(
+                new int[][] {{android.R.attr.state_focused}, {}}, new int[] {0xFF0F0F0F, 0xE6FFFFFF}));
         mSearchBox.setOnClickListener(v -> {
             com.liskovsoft.smartyoutubetv2.tv.ui.common.BackdropClips.handOffToSearch();
             if (isChannelsSearch() || isSectionSearch()) {
@@ -732,8 +734,7 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
             else g.setCornerRadius(r);
         }
         float d = getResources().getDisplayMetrics().density;
-        on.setColor(0x4DFFFFFF);
-        on.setStroke((int) (2 * d), 0xE6FFFFFF);
+        on.setColor(0xFFF1F1F1);
         off.setColor(0x26FFFFFF);
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[] {android.R.attr.state_focused}, on);

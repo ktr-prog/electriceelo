@@ -56,6 +56,12 @@ public class AppDataSourceManager {
             }
         }, R.drawable.settings_network));
 
+        // Electric Eel (Oma & Opa): what makes the screen stutter, shown in its corner (see StallMeter), for a test run
+        settingItems.add(new SettingsItem("Leistungsanzeige an/aus", () -> {
+            boolean on = com.liskovsoft.smartyoutubetv2.common.diagnostics.StallMeter.toggle(context);
+            com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(context, on ? "Leistungsanzeige an (ab dem nächsten Bildschirm)" : "Leistungsanzeige aus");
+        }, R.drawable.settings_music_autoplay));
+
         settingItems.add(new SettingsItem(
                 context.getString(R.string.settings_accounts), () -> AccountSettingsPresenter.instance(context).show(), R.drawable.settings_account));
         settingItems.add(new SettingsItem(

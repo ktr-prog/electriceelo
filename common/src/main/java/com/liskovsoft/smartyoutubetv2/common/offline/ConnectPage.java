@@ -56,6 +56,10 @@ public final class ConnectPage implements ErrorFragmentData {
         sCodeAction = YouTubeServiceManager.instance().getRemoteControlService().getPairingCodeObserve()
                 .subscribe(code -> {
                     sCode = code;
+                    sCodeAt = android.os.SystemClock.elapsedRealtime();
+                    // a new one before this one runs out (see CODE_LIFE_MS)
+                    RETRY.removeCallbacks(RENEW);
+                    RETRY.postDelayed(RENEW, CODE_LIFE_MS);
                     refreshIfShown();
                 }, error -> {
                     sCodeAction = null;
@@ -70,6 +74,22 @@ public final class ConnectPage implements ErrorFragmentData {
     }
 
     private static final android.os.Handler RETRY = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /**
+     * Electric Eel (Oma & Opa): how long a TV code is taken as good. YouTube doesn't say when it runs out (its answer has the code
+     * only); a TV's own YouTube app shows a new one every few minutes, and codes older than about 5 minutes were refused: a new one is
+     * fetched after 4, by itself, while no phone is connected (the old one shown till the new one is there). Safe: a code only
+     * lets a phone join this TV; a new one replaces the old.
+     */
+    private static final long CODE_LIFE_MS = 4 * 60_000L;
+    private static long sCodeAt;
+    private static final Runnable RENEW = () -> {
+        Context app = sApp;
+        if (app == null || (sConnected && !android.text.TextUtils.isEmpty(sDevice))) return;
+        if (sCodeAction != null) sCodeAction.dispose();
+        sCodeAction = null;
+        new ConnectPage(app).loadCode();
+    };
     private final Runnable mCheck = () -> {
         if (sCode == null && !isConnected()) {
             if (sCodeAction != null) sCodeAction.dispose();
@@ -105,6 +125,9 @@ public final class ConnectPage implements ErrorFragmentData {
     public String code() {
         if (sCode == null && (sCodeAction == null || sCodeAction.isDisposed())) {
             loadCode();     // not there yet: loaded by itself
+        } else if (sCode != null && android.os.SystemClock.elapsedRealtime() - sCodeAt > CODE_LIFE_MS
+                && (sCodeAction == null || sCodeAction.isDisposed())) {
+            loadCode();     // old (e.g. the TV slept): a new one, the old shown meanwhile
         }
         return sCode != null ? formatCode(sCode) : "…";
     }

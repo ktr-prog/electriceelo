@@ -96,6 +96,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- Electric Eel (Oma & Opa): it can be the TV's start screen (its launcher): chosen as such, it's there after the TV starts
+                 and on the remote's Home key -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Process intents from other apps -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>

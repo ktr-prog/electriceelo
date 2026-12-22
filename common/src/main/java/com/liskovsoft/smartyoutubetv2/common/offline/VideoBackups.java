@@ -64,6 +64,8 @@ public final class VideoBackups {
     @SuppressLint("StaticFieldLeak")
     private static Context sContext;
     private static volatile boolean sStreaming;
+    /** the start screen's pieces play (see BackdropClips): the saving writes slower */
+    public static volatile boolean sBackdropPlaying;
     private static Thread sWorker;
     /** formats known from the playback (fresh: the download needn't fetch them again) */
     private static final Map<String, Job> sKnown = Collections.synchronizedMap(new HashMap<>());
@@ -1355,10 +1357,13 @@ public final class VideoBackups {
                         out.write(buf, 0, n);
                         got += n;
                         sDone = have + got;
-                        // while a video streams, the download keeps to a trickle (about 200 KB/s): the video has the line first
-                        if (sStreaming) {
+                        // while a video streams, the download keeps to a trickle (about 200 KB/s): the video has the line first;
+                        // while the start screen plays its pieces, to about 1.5 MB/s (written at full speed, the disk's bursts made
+                        // a piece stutter now and then)
+                        if (sStreaming || sBackdropPlaying) {
                             slow += n;
-                            long due = slow * 1000 / THROTTLE_BPS - (android.os.SystemClock.elapsedRealtime() - t0);
+                            long bps = sStreaming ? THROTTLE_BPS : 1_500_000L;
+                            long due = slow * 1000 / bps - (android.os.SystemClock.elapsedRealtime() - t0);
                             if (due > 0) {
                                 Thread.sleep(due);
                             }

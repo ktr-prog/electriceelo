@@ -34,7 +34,8 @@ public class ModernBrowseActivity extends LeanbackActivity {
      */
     private void showLoadingIfNeeded() {
         com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.preload(this);
-        if (com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isReady() && sLoadedOnce) {
+        // no loading screen any more: shown a second only, it confused (with the screen's own fading in)
+        if (NO_LOADING_SCREEN || com.liskovsoft.smartyoutubetv2.common.offline.OmaOpaSetup.isReady() && sLoadedOnce) {
             return;
         }
         sLoadedOnce = true;
@@ -76,6 +77,7 @@ public class ModernBrowseActivity extends LeanbackActivity {
     }
 
     private static boolean sLoadedOnce;
+    private static final boolean NO_LOADING_SCREEN = true;
 
     /** Electric Eel (Oma & Opa): while the piece behind is the whole video, its keys (see ModernBrowseFragment.onFullPreviewKey) */
     @Override

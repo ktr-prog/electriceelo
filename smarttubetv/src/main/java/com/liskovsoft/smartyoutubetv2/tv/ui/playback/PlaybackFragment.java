@@ -364,6 +364,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
         // (before the browse screen comes back: it then shows Verbinden)
         com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sBackFromPlayer = true;
+        // a video the phone sent (cast): back on the Verbinden page (the page it was sent over), not where the menu happened to be
+        Video shown = getVideo();
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sBackFromCast = shown != null && shown.isRemote;
         if (getActivity() != null && getActivity().isFinishing()) {
             // the last frame covered: the next video opened doesn't show it first
             showBackgroundColor(R.color.player_background);

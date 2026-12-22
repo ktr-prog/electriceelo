@@ -238,6 +238,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
     /** the player was left (see PlaybackFragment): the next resume shows the Verbinden page */
     public static volatile boolean sBackFromPlayer;
+    /** the video left was one a phone sent (see PlaybackFragment.onPause): back on Verbinden */
+    public static volatile boolean sBackFromCast;
 
     @Override
     public void onViewResumed() {
@@ -249,10 +251,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         if ((sBackFromPlayer || com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted
                 == com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView.class) && getView() != null) {
             sBackFromPlayer = false;
+            boolean cast = sBackFromCast;
+            sBackFromCast = false;
             com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.sLastStarted = null;
-            // back where the video was started (e.g. the History): no more a jump to Verbinden (it showed as a flicker); only when
-            // no page is selected (none would show)
-            if (mCurrentSection == null) {
+            // back where the video was started (e.g. the History): no more a jump to Verbinden (it showed as a flicker); Verbinden
+            // after a video the phone sent (the menu was wherever, maybe empty), or when no page is selected (none would show)
+            if (cast || mCurrentSection == null) {
                 int index = findSectionIndex(com.liskovsoft.smartyoutubetv2.common.offline.ConnectPage.SECTION_ID);
                 if (index != -1) {
                     getView().selectSection(index, false);

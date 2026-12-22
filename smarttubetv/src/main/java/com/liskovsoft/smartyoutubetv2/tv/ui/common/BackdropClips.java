@@ -123,6 +123,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         // on from where it was (most played first, down to never played), not from the first each time
         mIndex = sNextIndex < mList.size() ? sNextIndex : 0;
         mRunning = true;
+        com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.sBackdropPlaying = true;   // (the saving writes slower meanwhile)
         ensureViews();
         if (mSurface != null) {
             next();
@@ -322,6 +323,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     public void stop() {
         mQuiet = false;
         ++mGen;
+        com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.sBackdropPlaying = false;
         MusicBed.want(mActivity, "browse", false);
         mRunning = false;
         sCurrentId = null;
@@ -366,6 +368,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             // before the player opened needs it
             try {
                 p.setVolume(0f, 0f);
+            mVolumeSet = 0f;
             } catch (Exception ignored) {
             }
             new Thread(() -> {
@@ -679,6 +682,8 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private long mDurationMs;
 
     /** fades: the picture and the sound come in and go out over 1.8 s; at the end the next piece */
+    private float mVolumeSet = -1f;
+
     private final Runnable mTick = new Runnable() {
         @Override
         public void run() {
@@ -723,11 +728,15 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             }
             float v = k * k;                     // the sound fades smoothly to the ear
             mVolumeNow = base * v;
-            try {
-                p.setVolume(base * v, base * v);
-            } catch (Exception ignored) {
+            // only when it changes (at full sight, 25 calls a second to the media server for nothing)
+            if (Math.abs(base * v - mVolumeSet) > 0.002f || (v == 0f) != (mVolumeSet == 0f)) {
+                mVolumeSet = base * v;
+                try {
+                    p.setVolume(base * v, base * v);
+                } catch (Exception ignored) {
+                }
             }
-            if (mCover != null) {
+            if (mCover != null && mCover.getAlpha() != 1f - k) {
                 mCover.setAlpha(1f - k);
             }
             // a SponsorBlock segment coming (as the player skips it): looked at twice a second, a little ahead, so the fade is over

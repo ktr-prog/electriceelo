@@ -716,6 +716,23 @@ public class VideoLoaderController extends BasePlayerController {
             return;
         }
 
+        // Electric Eel (Oma & Opa): a video over a few seconds after it was opened, though it's long (a saved copy cut short, a
+        // stream that broke off): not the next one of the playlist (it "skipped" songs), the same video again, streamed. Once.
+        Video ended = getVideo();
+        if (ended != null && ended.videoId != null && android.os.SystemClock.elapsedRealtime() - mLoadedAtMs < 20_000
+                && ended.getDurationMs() > 45_000 && !ended.videoId.equals(mEarlyEndId)) {
+            mEarlyEndId = ended.videoId;
+            VideoStarts.onNotice(ended.videoId, "ended early (" + (android.os.SystemClock.elapsedRealtime() - mLoadedAtMs)
+                    + " ms after it was opened): opened again" + (mBackupVideoId != null ? ", its saved copy dropped" : ""));
+            if (mBackupVideoId != null && Helpers.equals(mBackupVideoId, ended.videoId)) {
+                mBrokenBackupId = mBackupVideoId;
+                VideoBackups.discard(getContext(), mBackupVideoId);
+                mBackupVideoId = null;
+            }
+            loadVideo(ended);
+            return;
+        }
+
         // Stop the playback if the user is browsing options or reading comments
         int playbackMode = getPlaybackMode();
         if (getAppDialogPresenter().isDialogShown() && !getAppDialogPresenter().isOverlay() && playbackMode != PlayerConstants.PLAYBACK_MODE_ONE) {
@@ -774,8 +791,13 @@ public class VideoLoaderController extends BasePlayerController {
     /**
      * Force load and play!
      */
+    /** when the video was opened, and the one opened again for ending early (see onPlayEnd) */
+    private long mLoadedAtMs;
+    private String mEarlyEndId;
+
     private void loadVideo(Video item) {
         if (getPlayer() != null && item != null) {
+            mLoadedAtMs = android.os.SystemClock.elapsedRealtime();
             mPlaylist.setCurrent(item);
             getPlayer().setVideo(item);
             getPlayer().resetPlayerState();
@@ -1703,7 +1725,7 @@ public class VideoLoaderController extends BasePlayerController {
             return;
         }
 
-        MessageHelpers.showLongMessage(getContext(), getContext().getString(R.string.msg_potoken_network_failure, failure));
+        // Electric Eel (Oma & Opa): not on the screen (the video plays anyway: it only confused); kept in the start's record
         // Told in the start's record too (see VideoStarts#onNotice)
         Video video = getVideo();
         VideoStarts.onNotice(video != null ? video.videoId : null, "poToken: " + failure);

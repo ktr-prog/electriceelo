@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Electric Eel (Oma & Opa): the History's card "Ganzer Verlauf" (the list, see HistoryDialog) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="320dp" android:height="180dp"><color android:color="#FF1C1C22"/></item>
+    <item android:gravity="center" android:width="56dp" android:height="56dp" android:drawable="@drawable/modern_ic_history"/>
+</layer-list>

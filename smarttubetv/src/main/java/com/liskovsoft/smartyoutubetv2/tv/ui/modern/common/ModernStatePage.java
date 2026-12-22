@@ -222,10 +222,10 @@ public final class ModernStatePage {
             return page;
         }
 
-        // "Über (cast) mit dem Handy verbinden" / "oder den Code" / (code) (refresh) / "eingeben."
-        box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "Über # mit dem Handy verbinden",
+        // "Über (cast) mit dem Handy" / "verbinden oder den Code" / (code) (refresh) / "eingeben."
+        box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "Über # mit dem Handy",
                 R.drawable.icon_cast, textSp), fixed(lineH, 0));
-        box.addView(line(context, d, "oder den Code", textSp, 0xE6FFFFFF), fixed(lineH, gap));
+        box.addView(line(context, d, "verbinden oder den Code", textSp, 0xE6FFFFFF), fixed(lineH, gap));
 
         android.widget.LinearLayout codeRow = new android.widget.LinearLayout(context);
         codeRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -291,12 +291,39 @@ public final class ModernStatePage {
             icon = icon.mutate();
             int size = (int) (textSp * 1.15f * context.getResources().getDisplayMetrics().scaledDensity);
             icon.setBounds(0, 0, size, size);
-            int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
-                    : android.text.style.DynamicDrawableSpan.ALIGN_BASELINE;
-            s.setSpan(new android.text.style.ImageSpan(icon, align), at, at + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            // centered on the middle of the capitals (as the eye sees the line), not on the line's whole height (ImageSpan's
+            // ALIGN_CENTER puts it too high, the font's room above the capitals counted)
+            s.setSpan(new CapCenterIcon(icon), at, at + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         t.setText(s);
         return t;
+    }
+
+    /** an icon in a line of text, its middle on the middle of the capitals; the line's height left as the text makes it */
+    private static final class CapCenterIcon extends android.text.style.ReplacementSpan {
+        private final android.graphics.drawable.Drawable mIcon;
+        private final android.graphics.Rect mCap = new android.graphics.Rect();
+
+        CapCenterIcon(android.graphics.drawable.Drawable icon) {
+            mIcon = icon;
+        }
+
+        @Override
+        public int getSize(@androidx.annotation.NonNull android.graphics.Paint paint, CharSequence text, int start, int end,
+                           android.graphics.Paint.FontMetricsInt fm) {
+            return mIcon.getBounds().width();
+        }
+
+        @Override
+        public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas, CharSequence text, int start, int end, float x,
+                         int top, int y, int bottom, @androidx.annotation.NonNull android.graphics.Paint paint) {
+            paint.getTextBounds("H", 0, 1, mCap);
+            float mid = y - mCap.height() / 2f;
+            canvas.save();
+            canvas.translate(x, mid - mIcon.getBounds().height() / 2f);
+            mIcon.draw(canvas);
+            canvas.restore();
+        }
     }
 
     /** a small round button: faint, lit with a white ring while it has the focus; always a circle (whatever the view's shape) */

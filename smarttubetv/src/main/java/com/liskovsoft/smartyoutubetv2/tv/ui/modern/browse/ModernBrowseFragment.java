@@ -224,26 +224,17 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         // dark then
         ringWhenFocused(mic, true);
         ringWhenFocused(mSearchBox, false);
-        // Electric Eel (Oma & Opa): a third button, after the search box: the whole History as a list (see HistoryDialog)
-        if (mSearchBox.getParent() instanceof ViewGroup && mTopBar.findViewWithTag("ee_history") == null) {
-            ViewGroup group = (ViewGroup) mSearchBox.getParent();
-            ImageView history = new androidx.appcompat.widget.AppCompatImageView(requireContext());
-            history.setTag("ee_history");
-            int size = getResources().getDimensionPixelSize(R.dimen.modern_search_mic_size);
-            int pad = (int) (9 * getResources().getDisplayMetrics().density);
-            history.setPadding(pad, pad, pad, pad);
-            history.setImageResource(R.drawable.modern_ic_history);
-            history.setContentDescription("Verlauf");
-            history.setFocusable(true);
-            history.setFocusableInTouchMode(true);
-            android.widget.LinearLayout.LayoutParams hp = new android.widget.LinearLayout.LayoutParams(size, size);
-            hp.setMarginStart(getResources().getDimensionPixelSize(R.dimen.modern_search_box_gap));
-            group.addView(history, group.indexOfChild(mSearchBox) + 1, hp);
-            ringWhenFocused(history, true);
-            androidx.core.widget.ImageViewCompat.setImageTintList(history, new android.content.res.ColorStateList(
-                    new int[][] {{android.R.attr.state_focused}, {}}, new int[] {0xFF0F0F0F, 0xE6FFFFFF}));
-            history.setOnClickListener(v -> com.liskovsoft.smartyoutubetv2.tv.ui.common.HistoryDialog.show(requireActivity()));
-        }
+        // Electric Eel (Oma & Opa): the History's first card "Ganzer Verlauf" opens the whole History as a list (see HistoryDialog)
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sShowHistoryList = () -> {
+            if (isAdded() && getActivity() != null) {
+                com.liskovsoft.smartyoutubetv2.tv.ui.common.HistoryDialog.show(getActivity());
+            }
+        };
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sShowOffline = () -> {
+            if (isAdded() && getActivity() != null) {
+                com.liskovsoft.smartyoutubetv2.tv.ui.common.OfflineDialog.show(getActivity());
+            }
+        };
         mSearchBox.setTextColor(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_focused}, {}},
                 new int[] {0xFF0F0F0F, 0xE6FFFFFF}));
         androidx.core.widget.ImageViewCompat.setImageTintList(mic, new android.content.res.ColorStateList(

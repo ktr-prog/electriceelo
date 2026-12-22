@@ -594,13 +594,28 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_AI_CHANNELS, () -> AiSListManager.instance(getContext()).getBlockedChannels());
     }
 
-    private static final String EE_CLEAR = "ee:clear", EE_AUTOSAVE = "ee:autosave";
+    private static final String EE_CLEAR = "ee:clear", EE_AUTOSAVE = "ee:autosave", EE_LIST = "ee:list", EE_OFFLINE = "ee:offline";
+    /** Electric Eel (Oma & Opa): opens the saved videos (the download button's list; set by the TV module, see OfflineDialog) */
+    public static volatile Runnable sShowOffline;
+    /** Electric Eel (Oma & Opa): opens the whole History as a list (set by the TV module, see HistoryDialog) */
+    public static volatile Runnable sShowHistoryList;
     private static final int HISTORY_PAGE_MAX = 30;
 
     /** Electric Eel (Oma & Opa): the History, first two switches as cards: "Verlauf leeren", "Automatisch speichern: An/Aus" */
     private List<Video> historyWithSwitches() {
         Context context = getContext();
         List<Video> all = new ArrayList<>();
+        Video list = new Video();
+        list.title = "Ganzer Verlauf";
+        list.reloadPageKey = EE_LIST;
+        list.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_list";
+        all.add(list);
+        // a test: the download button's list here too
+        Video offline = new Video();
+        offline.title = "Gespeicherte Videos";
+        offline.reloadPageKey = EE_OFFLINE;
+        offline.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_offline";
+        all.add(offline);
         Video clear = new Video();
         clear.title = "Verlauf leeren";
         clear.reloadPageKey = EE_CLEAR;
@@ -613,7 +628,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         save.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_autosave_" + (on ? "on" : "off");
         all.add(save);
         // only the latest (a long History made the page slow to build, and long to go through): the whole of it in the list of the
-        // History button at the top (see HistoryDialog)
+        // "Ganzer Verlauf" card (see HistoryDialog)
         List<Video> history = com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(context);
         all.addAll(history.size() > HISTORY_PAGE_MAX ? history.subList(0, HISTORY_PAGE_MAX) : history);
         return all;
@@ -625,6 +640,13 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return false;
         }
         Context context = getContext();
+        if (EE_LIST.equals(item.reloadPageKey) || EE_OFFLINE.equals(item.reloadPageKey)) {
+            Runnable show = EE_LIST.equals(item.reloadPageKey) ? sShowHistoryList : sShowOffline;
+            if (show != null) {
+                show.run();
+            }
+            return true;
+        }
         if (EE_AUTOSAVE.equals(item.reloadPageKey)) {
             com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.setAutoSave(context,
                     !com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.isAutoSave(context));

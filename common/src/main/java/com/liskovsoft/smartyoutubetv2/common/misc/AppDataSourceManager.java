@@ -103,10 +103,15 @@ public class AppDataSourceManager {
         return settingItems;
     }
 
-    /** the app closed and opened again (see RestartActivity) */
+    /** the app closed; the system opens it again, as the home app */
     private static void restartApp(Context context) {
+        // Electric Eel (Oma & Opa): just ends the app's process. Being the TV's home app, the system opens it again by itself, fresh
+        // (no restarting it from here: that took a second process and was slow)
         try {
-            RestartActivity.restart(context.getApplicationContext());
+            if (context instanceof android.app.Activity) {
+                ((android.app.Activity) context).finishAffinity();
+            }
+            android.os.Process.killProcess(android.os.Process.myPid());
         } catch (Throwable e) {
             com.liskovsoft.sharedutils.mylogger.Log.e("AppDataSourceManager", "restart: " + e);
         }

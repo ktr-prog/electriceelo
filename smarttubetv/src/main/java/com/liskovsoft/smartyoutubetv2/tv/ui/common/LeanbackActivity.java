@@ -144,10 +144,17 @@ public abstract class LeanbackActivity extends MotherActivity {
         mModeSyncManager.unregister(this);
     }
 
+    private static final boolean OMA_OPA_NO_EXIT = true;
+
     @Override
     public void finish() {
         // user pressed back key
         if (!getViewManager().hasParentView(this)) {
+            // Electric Eel (Oma & Opa): the app isn't left by the Back key (it's the TV's start screen; "Zum Beenden erneut drücken"
+            // only confused): it's restarted in the Settings if need be ("App neu starten")
+            if (OMA_OPA_NO_EXIT) {
+                return;
+            }
             switch (getGeneralData().getAppExitShortcut()) {
                 case GeneralData.EXIT_DOUBLE_BACK:
                     mDoubleBackManager.enableDoubleBackExit(this::finishTheApp);

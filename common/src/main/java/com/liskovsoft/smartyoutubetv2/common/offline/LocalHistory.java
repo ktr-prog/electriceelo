@@ -391,6 +391,23 @@ public final class LocalHistory {
         return result;
     }
 
+    /** Electric Eel (Oma & Opa): the History as it's kept, newest first: {id, title, channel, when (ms)} (for the list, see HistoryDialog) */
+    public static List<String[]> entries(Context context) {
+        List<String[]> result = new ArrayList<>();
+        synchronized (LOCK) {
+            try {
+                JSONArray list = new JSONArray(prefs(context).getString("list", "[]"));
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.optJSONObject(i);
+                    if (o == null || TextUtils.isEmpty(o.optString("id"))) continue;
+                    result.add(new String[] {o.optString("id"), o.optString("t", ""), o.optString("a", ""), String.valueOf(o.optLong("ts"))});
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return result;
+    }
+
     /** the title kept in the History for a video, or null */
     @androidx.annotation.Nullable
     public static String title(Context context, String videoId) {

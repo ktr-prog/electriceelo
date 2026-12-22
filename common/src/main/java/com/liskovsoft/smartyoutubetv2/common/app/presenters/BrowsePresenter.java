@@ -595,6 +595,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private static final String EE_CLEAR = "ee:clear", EE_AUTOSAVE = "ee:autosave";
+    private static final int HISTORY_PAGE_MAX = 30;
 
     /** Electric Eel (Oma & Opa): the History, first two switches as cards: "Verlauf leeren", "Automatisch speichern: An/Aus" */
     private List<Video> historyWithSwitches() {
@@ -611,7 +612,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         save.reloadPageKey = EE_AUTOSAVE;
         save.cardImageUrl = "android.resource://" + context.getPackageName() + "/drawable/ee_card_autosave_" + (on ? "on" : "off");
         all.add(save);
-        all.addAll(com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(context));
+        // only the latest (a long History made the page slow to build, and long to go through): the whole of it in the list of the
+        // History button at the top (see HistoryDialog)
+        List<Video> history = com.liskovsoft.smartyoutubetv2.common.offline.LocalHistory.videos(context);
+        all.addAll(history.size() > HISTORY_PAGE_MAX ? history.subList(0, HISTORY_PAGE_MAX) : history);
         return all;
     }
 

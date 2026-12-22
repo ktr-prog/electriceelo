@@ -56,6 +56,9 @@ public class AppDataSourceManager {
             }
         }, R.drawable.settings_network));
 
+        // Electric Eel (Oma & Opa): the app started anew (in place of leaving it by the Back key): its start screen comes back fresh
+        settingItems.add(new SettingsItem("App neu starten", () -> restartApp(context), R.drawable.settings_app));
+
         // Electric Eel (Oma & Opa): what makes the screen stutter, shown in its corner (see StallMeter), for a test run
         settingItems.add(new SettingsItem("Leistungsanzeige an/aus", () -> {
             boolean on = com.liskovsoft.smartyoutubetv2.common.diagnostics.StallMeter.toggle(context);
@@ -98,6 +101,15 @@ public class AppDataSourceManager {
         }
 
         return settingItems;
+    }
+
+    /** the app closed and opened again (see RestartActivity) */
+    private static void restartApp(Context context) {
+        try {
+            RestartActivity.restart(context.getApplicationContext());
+        } catch (Throwable e) {
+            com.liskovsoft.sharedutils.mylogger.Log.e("AppDataSourceManager", "restart: " + e);
+        }
     }
 
     public VideoPreset[] getVideoPresets() {

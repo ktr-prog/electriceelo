@@ -224,6 +224,15 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         // dark then
         ringWhenFocused(mic, true);
         ringWhenFocused(mSearchBox, false);
+        // the search screen puts its box where this one is (see ModernSearchFragment.sStartBoxXY)
+        mSearchBox.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (!v.isShown()) return;
+            int[] at = new int[2];
+            v.getLocationInWindow(at);
+            at[0] -= (int) v.getTranslationX();
+            at[1] -= (int) v.getTranslationY();
+            com.liskovsoft.smartyoutubetv2.tv.ui.modern.search.ModernSearchFragment.sStartBoxXY = at;
+        });
         // the download button is gone (see updateSearchGroup): no gap before the search box
         if (mSearchBox.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
             ((ViewGroup.MarginLayoutParams) mSearchBox.getLayoutParams()).setMarginStart(0);

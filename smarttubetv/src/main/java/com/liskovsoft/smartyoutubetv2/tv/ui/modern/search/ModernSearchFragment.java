@@ -48,6 +48,9 @@ import java.util.List;
  * Search page: voice button and query field on top (typed with the system keyboard), suggestions, results below.
  */
 public class ModernSearchFragment extends Fragment implements SearchView {
+    /** where the search box of the start screen is in its window (set there, see ModernBrowseFragment): this screen's box put there */
+    public static volatile int[] sStartBoxXY;
+
     private SearchPresenter mPresenter;
     private MediaServiceSearchTagProvider mTagsProvider;
     private CrashRestorer mCrashRestorer;
@@ -125,6 +128,17 @@ public class ModernSearchFragment extends Fragment implements SearchView {
         // Electric Eel (Oma & Opa): no mic and no hints to speak (the remote's keyboard search only)
         // (its place kept: the box on the pixels of the main screen's, see modern_search)
         mMic.setVisibility(View.INVISIBLE);
+        // Electric Eel (Oma & Opa): the box on the very pixels of the start screen's (its place there changes with what's beside
+        // it, e.g. the download button gone): the row moved by what's between, measured on both screens, before the first frame
+        mField.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int[] where = ModernSearchFragment.sStartBoxXY;
+            if (where == null) return;
+            View row = (View) v.getParent();
+            int[] at = new int[2];
+            v.getLocationInWindow(at);
+            row.setTranslationX(row.getTranslationX() + where[0] - at[0]);
+            row.setTranslationY(row.getTranslationY() + where[1] - at[1]);
+        });
         // As the classic search bar's settings orb: the filters and the sort order. Same look as the mic, activated (the
         // accent) while any is set.
         mFilters = root.findViewById(R.id.modern_search_filters);

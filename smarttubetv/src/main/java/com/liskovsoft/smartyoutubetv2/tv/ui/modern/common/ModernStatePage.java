@@ -278,7 +278,9 @@ public final class ModernStatePage {
         // margin, so half the button and its gap (measured in the emulator: with the whole, the code stood right of the middle)
         cp.setMarginStart((int) (28 * d));
         box.addView(codeRow, cp);
-        box.addView(line(context, d, "eingeben.", textSp, 0xE6FFFFFF), fixed(lineH, gap));
+        // "eingeben." a touch higher: under the code (no letters below the line there) it looked lower than the other lines. Its
+        // bounds may reach over the button sticking out under the code's row: nothing is cut (nothing clips there, see above)
+        box.addView(line(context, d, "eingeben.", textSp, 0xE6FFFFFF), fixed(lineH, gap - (int) (4 * d)));
         return page;
     }
 

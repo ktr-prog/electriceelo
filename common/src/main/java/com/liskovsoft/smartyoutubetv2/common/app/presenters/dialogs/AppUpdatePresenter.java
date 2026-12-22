@@ -624,7 +624,8 @@ public class AppUpdatePresenter extends BasePresenter<Void> implements AppUpdate
     }
 
     void installUpdate() {
-        mUpdateChecker.installUpdate();
+        // (the shared modules now hand an install's failure back: logged)
+        mUpdateChecker.installUpdate(e -> com.liskovsoft.sharedutils.mylogger.Log.e("AppUpdatePresenter", "install: " + e));
     }
 
     /**

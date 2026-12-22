@@ -105,9 +105,15 @@ public class AppDataSourceManager {
 
     /** the app closed; the system opens it again, as the home app */
     private static void restartApp(Context context) {
-        // Electric Eel (Oma & Opa): just ends the app's process. Being the TV's home app, the system opens it again by itself, fresh
-        // (no restarting it from here: that took a second process and was slow)
+        // Electric Eel (Oma & Opa): as the old exit by the Back key did (quick): the screens closed at once, the process ended a second
+        // later; being the TV's home app, the system opens it again by itself
         try {
+            if (context instanceof com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity) {
+                com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager.instance(context)
+                        .addOnFinish(() -> com.liskovsoft.smartyoutubetv2.common.utils.Utils.forceFinishTheApp(context));
+                com.liskovsoft.smartyoutubetv2.common.utils.Utils.properlyFinishTheApp(context);
+                return;
+            }
             if (context instanceof android.app.Activity) {
                 ((android.app.Activity) context).finishAffinity();
             }

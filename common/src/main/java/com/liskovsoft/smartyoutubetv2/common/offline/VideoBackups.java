@@ -802,7 +802,7 @@ public final class VideoBackups {
             // at once (the visionOS request, as Radio.fx), once
             Log.w(TAG, "403 for " + videoId + ": fresh links");
             sKnown.remove(videoId);
-            Job fresh = fetch(videoId);
+            Job fresh = fetchFresh(videoId);
             if (fresh != null) {
                 job = fresh;
                 sKnown.put(videoId, job);
@@ -838,6 +838,21 @@ public final class VideoBackups {
         }
         sStep = "Ton";
         int ra = download(job.audioUrl, job.audioLen, a);
+        if (ra == FAILED && sLastError != null && sLastError.contains("403")) {
+            // the sound refused (403) too, also after the picture went through: fresh links (a fresh visitor id), once; the picture
+            // kept if the new links are of the same kind (MP4 or WebM)
+            Log.w(TAG, "403 for the sound of " + videoId + ": fresh links");
+            sKnown.remove(videoId);
+            Job fresh = fetchFresh(videoId);
+            if (fresh != null && fresh.audioUrl != null && fresh.webm == job.webm) {
+                job = fresh;
+                sKnown.put(videoId, job);
+                sUa = job.ua;
+                //noinspection ResultOfMethodCallIgnored
+                a.delete();
+                ra = download(job.audioUrl, job.audioLen, a);
+            }
+        }
         if (ra != DONE) {
             if (ra == FAILED) {
                 sKnown.remove(videoId);
@@ -936,6 +951,19 @@ public final class VideoBackups {
         }
         return sHwVp9;
     }
+
+    /** after a 403: the links fetched again with a fresh visitor id (the kept one may be the refused one) */
+    @Nullable
+    private static Job fetchFresh(String videoId) {
+        sFreshVisitor = true;
+        try {
+            return fetch(videoId);
+        } finally {
+            sFreshVisitor = false;
+        }
+    }
+
+    private static volatile boolean sFreshVisitor;
 
     /** the formats of the video fetched again (the links of the playback last a few hours) */
     @Nullable
@@ -1100,7 +1128,7 @@ public final class VideoBackups {
     /** tries, as Radio.fx: signed in (with a cookie), the kept visitor id, a fresh one, none */
     @Nullable
     private static Job fetchDirect(String videoId) {
-        String kept = visitorData(false);
+        String kept = visitorData(sFreshVisitor);
         String ck = cookie();
         Job j = null;
         if (ck != null) {

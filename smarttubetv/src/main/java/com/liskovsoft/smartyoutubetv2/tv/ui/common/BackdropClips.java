@@ -31,7 +31,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private static final String TAG = "BackdropClips";
     private static final long CLIP_MS = 30_000;
     private static final long FADE_MS = 1_800;
-    private static final float VOLUME = 0.55f;
+    private static final float VOLUME = 1f;    // the pieces at their own loudness (only the fades between)
     private static final int VEIL = 0x6B000000;          // 42 % black over the picture (the pieces seen better)
     private final Activity mActivity;
     private final Handler mUi = new Handler(Looper.getMainLooper());

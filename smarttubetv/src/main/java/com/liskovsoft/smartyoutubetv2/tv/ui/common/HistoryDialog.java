@@ -114,6 +114,35 @@ public final class HistoryDialog {
         list.requestFocus();
     }
 
+    /** a video held down (e.g. in the search): as a row of the History list, play it, take it out of the History, delete its saved copy */
+    public static void showActions(Activity activity, Video video) {
+        if (activity == null || video == null || video.videoId == null) return;
+        boolean saved = VideoBackups.isSaved(activity, video.videoId);
+        boolean inHistory = false;
+        for (String[] e : LocalHistory.entries(activity)) {
+            if (video.videoId.equals(e[0])) { inHistory = true; break; }
+        }
+        List<String> actions = new ArrayList<>();
+        actions.add("Abspielen");
+        if (inHistory) actions.add("Aus dem Verlauf entfernen");
+        if (saved) actions.add("Gespeichertes Video löschen");
+        new AlertDialog.Builder(activity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(video.title == null || video.title.isEmpty() ? "Video" : video.title)
+                .setItems(actions.toArray(new String[0]), (d2, which) -> {
+                    String a = actions.get(which);
+                    if (a.equals("Abspielen")) {
+                        PlaybackPresenter.instance(activity).openVideo(video);
+                    } else if (a.equals("Aus dem Verlauf entfernen")) {
+                        LocalHistory.remove(activity, video.videoId);
+                        refreshPages(activity);
+                    } else {
+                        VideoBackups.delete(activity, video.videoId);
+                        refreshPages(activity);
+                    }
+                })
+                .show();
+    }
+
     private static void refreshPages(Activity activity) {
         try {
             BrowsePresenter p = BrowsePresenter.instance(activity);

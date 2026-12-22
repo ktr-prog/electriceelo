@@ -110,8 +110,9 @@ public class ModernSearchFragment extends Fragment implements SearchView {
         // As the classic screens: the cards bound together show together, with their images (see CardHold)
         cardPresenter.enableImageHold(new CardHold());
         cardPresenter.setOnItemViewLongPressedListener((viewHolder, item) -> {
-            if (item instanceof Video) {
-                mPresenter.onVideoItemLongClicked((Video) item);
+            // Electric Eel (Oma & Opa): held down, the choices of the History list (play, out of the History, delete the saved copy)
+            if (item instanceof Video && getActivity() != null) {
+                com.liskovsoft.smartyoutubetv2.tv.ui.common.HistoryDialog.showActions(getActivity(), (Video) item);
             }
         });
         mResults = new ModernRowsView(requireContext(), mPresenter, new SinglePresenterSelector(cardPresenter));

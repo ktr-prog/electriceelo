@@ -1,0 +1,59 @@
+name: Electric Eel (grandparents) APK
+on:
+  push:
+    branches: [ tmp-build ]
+  workflow_dispatch:
+concurrency:
+  group: electriceelo
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: electriceel }
+      - uses: actions/checkout@v4
+        with: { repository: cygnusx-1-org/MediaServiceCore, path: MediaServiceCore }
+      - uses: actions/checkout@v4
+        with: { repository: cygnusx-1-org/SharedModules, path: SharedModules }
+      - uses: actions/setup-java@v4
+        with: { java-version: '25', distribution: temurin, cache: gradle }
+      - name: YouTube cookie (optional, secret YT_COOKIE; never in the public repo)
+        env: { YT_COOKIE: '${{ secrets.YT_COOKIE }}' }
+        run: |
+          if [ -n "$YT_COOKIE" ]; then
+            mkdir -p electriceel/common/src/main/assets
+            printf 'COOKIE = %s\n' "$YT_COOKIE" > electriceel/common/src/main/assets/offline_youtube.txt
+            echo "cookie built in"
+          else
+            echo "no cookie (secret YT_COOKIE not set)"
+          fi
+      - name: Build
+        working-directory: electriceel
+        run: |
+          chmod +x gradlew
+          echo "electriceelo $(git rev-parse --short HEAD)"
+          set +e
+          ./gradlew assembleStbetaDebug > ../build.log 2>&1; rc=$?
+          set -e
+          echo "==== errors ===="; grep -B1 -A5 -E "error:|^e: |warning: \[" ../build.log | grep -v "warning:" | head -200 || true
+          echo "==== tail ===="; tail -40 ../build.log
+          test $rc -eq 0
+          ls -la smarttubetv/build/outputs/apk/stbeta/debug/
+      - name: Publish
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          ls -la electriceel/smarttubetv/build/outputs/apk/stbeta/debug/
+          # the Google TV Streamer runs 32-bit apps only (INSTALL_FAILED_NO_MATCHING_ABIS with arm64): armeabi-v7a, much smaller than the
+          # universal one
+          APK=$(ls electriceel/smarttubetv/build/outputs/apk/stbeta/debug/*armeabi-v7a*.apk | head -1)
+          cp "$APK" ElectricEel-Oma-Opa.apk
+          # the x86 one too: for the emulator check (electriceelo-emu.yml), not for the TV
+          X86=$(ls electriceel/smarttubetv/build/outputs/apk/stbeta/debug/*x86_64*.apk 2>/dev/null | head -1)
+          EXTRA=""; if [ -n "$X86" ]; then cp "$X86" ElectricEel-x86.apk; EXTRA=ElectricEel-x86.apk; fi
+          gh release delete electriceelo-grandparents -y --cleanup-tag -R ${{ github.repository }} || true
+          gh release create electriceelo-grandparents ElectricEel-Oma-Opa.apk $EXTRA -R ${{ github.repository }} --prerelease \
+            --title "Electric Eel (Oma & Opa)" --notes "electriceelo@grandparents $(git -C electriceel rev-parse --short HEAD)"

@@ -214,7 +214,7 @@ public final class ModernStatePage {
             forward.setFocusable(true);
             forward.setOnFocusChangeListener((v, has) -> {
                 if (!has) return;
-                View target = v.getRootView().findViewById(R.id.modern_top_bar_mic);
+                View target = v.getRootView().findViewById(R.id.modern_top_bar_search);
                 if (target != null && target.isShown()) target.requestFocus();
             });
             actions.addView(forward, new android.widget.LinearLayout.LayoutParams(1, 1));
@@ -222,10 +222,10 @@ public final class ModernStatePage {
             return page;
         }
 
-        // "Über (cast) mit dem Handy" / "verbinden oder den Code" / (code) (refresh) / "eingeben."
-        box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "Über # mit dem Handy",
+        // "Über (cast) mit dem Handy verbinden" / "oder den Code" / (code) (refresh) / "eingeben."
+        box.addView(withIcon(context, line(context, d, null, textSp, 0xE6FFFFFF), "Über # mit dem Handy verbinden",
                 R.drawable.icon_cast, textSp), fixed(lineH, 0));
-        box.addView(line(context, d, "verbinden oder den Code", textSp, 0xE6FFFFFF), fixed(lineH, gap));
+        box.addView(line(context, d, "oder den Code", textSp, 0xE6FFFFFF), fixed(lineH, gap));
 
         android.widget.LinearLayout codeRow = new android.widget.LinearLayout(context);
         codeRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -299,7 +299,7 @@ public final class ModernStatePage {
         return t;
     }
 
-    /** an icon in a line of text, its middle on the middle of the capitals; the line's height left as the text makes it */
+    /** an icon in a line of text, its middle on the middle of the small letters; the line's height left as the text makes it */
     private static final class CapCenterIcon extends android.text.style.ReplacementSpan {
         private final android.graphics.drawable.Drawable mIcon;
         private final android.graphics.Rect mCap = new android.graphics.Rect();
@@ -317,7 +317,9 @@ public final class ModernStatePage {
         @Override
         public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas, CharSequence text, int start, int end, float x,
                          int top, int y, int bottom, @androidx.annotation.NonNull android.graphics.Paint paint) {
-            paint.getTextBounds("H", 0, 1, mCap);
+            // the middle of the small letters (CSS "middle"): the line is mostly small letters, on the capitals' middle the icon
+            // looked too high
+            paint.getTextBounds("x", 0, 1, mCap);
             float mid = y - mCap.height() / 2f;
             canvas.save();
             canvas.translate(x, mid - mIcon.getBounds().height() / 2f);

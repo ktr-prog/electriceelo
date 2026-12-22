@@ -224,6 +224,10 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
         // dark then
         ringWhenFocused(mic, true);
         ringWhenFocused(mSearchBox, false);
+        // the download button is gone (see updateSearchGroup): no gap before the search box
+        if (mSearchBox.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ((ViewGroup.MarginLayoutParams) mSearchBox.getLayoutParams()).setMarginStart(0);
+        }
         // Electric Eel (Oma & Opa): the History's first card "Ganzer Verlauf" opens the whole History as a list (see HistoryDialog)
         com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.sShowHistoryList = () -> {
             if (isAdded() && getActivity() != null) {
@@ -617,7 +621,8 @@ public class ModernBrowseFragment extends Fragment implements BrowseView, Modern
 
         boolean search = isChannelsSearch || MainUIData.instance(getContext()).isTopButtonEnabled(MainUIData.TOP_BUTTON_SEARCH);
         int searchVisibility = !search ? View.GONE : isKindToggleOnly ? View.INVISIBLE : View.VISIBLE;
-        mTopBar.findViewById(R.id.modern_top_bar_mic).setVisibility(searchVisibility);
+        // Electric Eel (Oma & Opa): no download button at the top (its list is a card of the History: "Gespeicherte Videos")
+        mTopBar.findViewById(R.id.modern_top_bar_mic).setVisibility(View.GONE);
         mTopBar.findViewById(R.id.modern_top_bar_search).setVisibility(searchVisibility);
         updateTopButtons();
     }

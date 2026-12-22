@@ -1,0 +1,64 @@
+name: tmp emulator idle test
+on:
+  push:
+    branches: [ tmp-emu ]
+permissions:
+  contents: write
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk || true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q perfetto
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=f=330 -t 120 -c:v libvpx -b:v 1M -c:a libvorbis test.webm
+          ls -la test.webm
+      - name: Get the APK
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download electriceelo-grandparents -p 'ElectricEel-x86.apk' -R ${{ github.repository }}
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt | tail -1)
+          echo "PKG=$($AAPT dump badging ElectricEel-x86.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")" >> $GITHUB_ENV
+      - name: Run in an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env: { QEMU_AUDIO_DRV: none }
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          disk-size: 3000M
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash emu-idle.sh
+      - name: Analyse
+        if: always()
+        run: |
+          mkdir -p out; mv -f shot_*.png *.pftrace logcat.txt gfx_*.txt pid.txt out/ 2>/dev/null || true
+          PIDS=$(tr -s '\r\n ' '|' < out/pid.txt 2>/dev/null | sed 's/^|//; s/|$//')
+          [ -n "$PIDS" ] && grep -aE "\( *($PIDS)\)" out/logcat.txt > out/app.txt || true
+          grep -a "StallMeter" out/logcat.txt > out/stalls.txt || true
+          grep -aiE "SearchPresenter|web search|YouTube-Suche|Start search|Receiving results|loadSearchData|VideoBackups" out/logcat.txt > out/search.txt || true
+          mv -f player.trace out/ 2>/dev/null || true
+          python3 analyse_art.py out/player.trace > out/player_methods.txt 2>&1 || true; head -150 out/player_methods.txt
+          for t in idle_start idle_home idle_player; do echo "===== $t"; python3 analyse_idle.py out/$t.pftrace > out/${t}_analysis.txt 2>&1; cat out/${t}_analysis.txt | head -80; grep -E "Total frames|Janky|50th|90th" out/gfx_$t.txt | grep -v gpu; done
+      - name: Results as a release
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd out && find . -size 0 -delete && ls -la
+          gh release delete electriceelo-emu -y --cleanup-tag -R ${{ github.repository }} || true
+          gh release create electriceelo-emu * -R ${{ github.repository }} --prerelease --title "emulator test" --notes "run ${{ github.run_id }}"

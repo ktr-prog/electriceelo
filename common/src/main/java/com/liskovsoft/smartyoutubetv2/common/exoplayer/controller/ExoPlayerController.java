@@ -1199,6 +1199,10 @@ public class ExoPlayerController implements Player.EventListener {
         mSoundVideoId = null;
         mHasPlayedSource = false;
         mSabrManifest = mediaSource instanceof SabrMediaSource ? ((SabrMediaSource) mediaSource).getManifest() : null;
+        // Electric Eel (Oma & Opa): the sound of each source comes in softly from its first play. Set to silent here, before anything
+        // of it is heard; the fade starts once it plays (see onPlayerStateChanged). Tied to its first frame before, the sound could
+        // already be on at full when the fade began at zero: down, then up
+        if (!mIsEmbed) armSoundFade();
         mPlayer.prepare(mediaSource);
         // Where its seeks are from till one is told (see AnalyticsListener#onSeekStarted): one of the source before may not be done
         mSeekFromMs = mPlayer.getCurrentPosition();
@@ -1922,6 +1926,10 @@ public class ExoPlayerController implements Player.EventListener {
         VideoStarts.onPlayerState(Player.STATE_READY == playbackState, playWhenReady);
 
         boolean isPlayPressed = Player.STATE_READY == playbackState && playWhenReady;
+        if (isPlayPressed && mFadeArmed) {
+            mFadeArmed = false;
+            fadeInSound(600);
+        }
         boolean isPausePressed = Player.STATE_READY == playbackState && !playWhenReady;
         boolean isPlaybackEnded = Player.STATE_ENDED == playbackState && playWhenReady;
         boolean isBuffering = Player.STATE_BUFFERING == playbackState && playWhenReady;
@@ -2104,7 +2112,18 @@ public class ExoPlayerController implements Player.EventListener {
     private final android.os.Handler mFadeUi = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable mFadeTick;
 
-    public void fadeInSound(long ms) {
+    private boolean mFadeArmed;
+
+    private void armSoundFade() {
+        if (mPlayer == null) return;
+        if (mFadeTick != null) mFadeUi.removeCallbacks(mFadeTick);
+        mFadeTick = null;
+        mFade = 0f;
+        mFadeArmed = true;
+        mPlayer.setVolume(0f);
+    }
+
+    private void fadeInSound(long ms) {
         if (mPlayer == null) return;
         final SimpleExoPlayer p = mPlayer;
         if (mFadeTick != null) mFadeUi.removeCallbacks(mFadeTick);
@@ -2127,6 +2146,7 @@ public class ExoPlayerController implements Player.EventListener {
         if (mFadeTick != null) mFadeUi.removeCallbacks(mFadeTick);
         mFadeTick = null;
         mFade = 1f;
+        mFadeArmed = false;
     }
 
     /**

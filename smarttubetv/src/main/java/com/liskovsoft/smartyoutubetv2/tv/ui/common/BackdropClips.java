@@ -31,7 +31,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private static final String TAG = "BackdropClips";
     private static final long CLIP_MS = 30_000;
     private static final long FADE_MS = 1_800;
-    private static final float VOLUME = 1f;    // the pieces at their own loudness (only the fades between)
+    private static final float VOLUME = 0.55f;
     private static final int VEIL = 0x6B000000;          // 42 % black over the picture (the pieces seen better)
     private final Activity mActivity;
     private final Handler mUi = new Handler(Looper.getMainLooper());
@@ -150,6 +150,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
 
     private boolean mFull;
     private long mFullAt;
+    private long mLeftFullAt = -10_000;
     private Runnable mOnFullEnd;
 
     /**
@@ -162,6 +163,8 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         b.mFull = true;
         b.mFullAt = SystemClock.uptimeMillis();
         b.mOnFullEnd = onEnd;
+        b.mUi.removeCallbacks(b.mTick);     // its sound up from now (the tick may be resting up to 0.5 s)
+        b.mUi.post(b.mTick);
         if (b.mVeil != null) {
             b.mVeil.animate().cancel();
             b.mVeil.animate().alpha(0f).setDuration(400).start();
@@ -198,6 +201,9 @@ public final class BackdropClips implements SurfaceHolder.Callback {
     private void leaveFull(boolean ended) {
         if (!mFull) return;
         mFull = false;
+        mLeftFullAt = SystemClock.uptimeMillis();       // its sound down over 0.5 s (it dropped at once)
+        mUi.removeCallbacks(mTick);
+        mUi.post(mTick);
         if (mView != null) mView.setKeepScreenOn(false);
         if (mVeil != null) {
             mVeil.animate().cancel();
@@ -608,6 +614,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             } catch (Exception ignored) {
             }
             p.setVolume(0f, 0f);
+            mVolumeSet = 0f;        // (of this player: the one before's level doesn't count)
             p.setOnPreparedListener(mp -> {
                 if (mp != mPlayer) {
                     return;
@@ -696,6 +703,8 @@ public final class BackdropClips implements SurfaceHolder.Callback {
             if (mFull) {
                 k = 1f;
                 base = VOLUME + (1f - VOLUME) * Math.min(1f, (nowMs - mFullAt) / 500f);
+            } else if (nowMs - mLeftFullAt < 500) {
+                base = 1f - (1f - VOLUME) * ((nowMs - mLeftFullAt) / 500f);
             }
             // over a SponsorBlock segment: a short fade to black, the jump under it, a fade back (not a cut)
             if (mSkipTo >= 0) {
@@ -757,7 +766,13 @@ public final class BackdropClips implements SurfaceHolder.Callback {
                 endClip(p);
                 return;
             }
-            mUi.postDelayed(this, 40);
+            // between the fades nothing changes: looked at again twice a second (for a segment coming), or when the fade out begins
+            long next = 40;
+            if (k >= 1f && mSkipTo < 0 && nowMs - mFullAt > 500 && nowMs - mLeftFullAt > 500) {
+                long toFadeOut = mFull ? 500 : mClipMs - FADE_MS - t;
+                next = Math.max(40, Math.min(500, toFadeOut));
+            }
+            mUi.postDelayed(this, next);
         }
     };
 

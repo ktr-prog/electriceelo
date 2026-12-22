@@ -746,18 +746,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mBackgroundManager != null) {
             mBackgroundManager.uncoverSurface();
         }
-        // Electric Eel (Oma & Opa): its sound fades in (0.6 s) as the start screen's fades out: nothing cut. Once a video (the first
-        // frame comes again after each seek, and the quality's change), done by the controller over the volume it has (see
-        // ExoPlayerController.fadeInSound)
-        Video v = getVideo();
-        String id = v != null ? v.videoId : null;
-        if (id == null || !id.equals(mSoundFadedFor)) {
-            mSoundFadedFor = id;
-            if (mExoPlayerController != null) mExoPlayerController.fadeInSound(600);
-        }
+        // (its sound fades in from its first play: see ExoPlayerController#armSoundFade)
     }
-
-    private String mSoundFadedFor;
 
     /**
      * The user's seek, by the player's controls, a key of the remote or the media session: back on a live stream that can't be

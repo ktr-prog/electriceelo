@@ -115,8 +115,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         java.util.List<String> ids = new java.util.ArrayList<>();
         for (File f : mList) ids.add(VideoBackups.idOf(f));
         com.liskovsoft.smartyoutubetv2.common.offline.SponsorCache.warmUp(mActivity, ids);
-        // nothing saved yet: the music instead
-        MusicBed.want(mActivity, "browse", mList.isEmpty());
         if (mList.isEmpty()) {
             return;
         }
@@ -132,7 +130,7 @@ public final class BackdropClips implements SurfaceHolder.Callback {
 
     private static boolean sGentle;
 
-    /** the next stop is into the search: the piece's sound fades out under the search music (see MusicBed) instead of stopping */
+    /** the next stop is into the search: the piece's sound fades out instead of stopping */
     public static void handOffToSearch() {
         sGentle = true;
     }
@@ -289,7 +287,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         }
         mQuiet = true;
         ++mGen;                 // a piece still being opened isn't played
-        MusicBed.want(mActivity, "browse", false);
         mUi.removeCallbacksAndMessages(null);
         MediaPlayer p = mPlayer;
         // the sound fades out (0.25 s, not cut), then it stands still (its last picture stays under the screen coming, no black cut;
@@ -324,7 +321,6 @@ public final class BackdropClips implements SurfaceHolder.Callback {
         mQuiet = false;
         ++mGen;
         com.liskovsoft.smartyoutubetv2.common.offline.VideoBackups.sBackdropPlaying = false;
-        MusicBed.want(mActivity, "browse", false);
         mRunning = false;
         sCurrentId = null;
         sCurrentPlayer = null;

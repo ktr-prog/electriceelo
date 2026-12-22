@@ -287,28 +287,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
     // NOTE: depending of SDK version Start/Stop may be called with delay (SDK_INT > 23) or not called at all (PIP/Dialogs)!
 
-    /**
-     * Not called when using PIP or Dialogs on API >= 24
-     */
-    // Electric Eel (Oma & Opa): a paused video (nothing else playing): the music of the search (see MusicBed)
-    private final Runnable mMusicTick = new Runnable() {
-        @Override
-        public void run() {
-            boolean paused = mPlayer != null && containsMedia() && !getPlayWhenReady();
-            com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", paused);
-            if (getView() != null) {
-                getView().postDelayed(this, 400);
-            }
-        }
-    };
-
     @Override
     public void onStart() {
         super.onStart();
-        if (getView() != null) {
-            getView().removeCallbacks(mMusicTick);
-            getView().postDelayed(mMusicTick, 400);
-        }
 
         // Fix controls pop-up on Activity start/resume.
         // Should be called on earlier stage.
@@ -325,10 +306,6 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     @Override
     public void onStop() {
         super.onStop();
-        if (getView() != null) {
-            getView().removeCallbacks(mMusicTick);
-        }
-        com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);
         // the last frame covered while hidden: the next opening doesn't flash it (uncovered at its first frame again)
         if (mBackgroundManager != null) {
             showBackgroundColor(R.color.player_background);
@@ -370,9 +347,6 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (getActivity() != null && getActivity().isFinishing()) {
             // the last frame covered: the next video opened doesn't show it first
             showBackgroundColor(R.color.player_background);
-            // the player is left: no more music for its pause
-            if (getView() != null) getView().removeCallbacks(mMusicTick);
-            com.liskovsoft.smartyoutubetv2.tv.ui.common.MusicBed.want(getContext(), "pause", false);
         }
 
         if (Util.SDK_INT <= 23) {
@@ -772,24 +746,18 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mBackgroundManager != null) {
             mBackgroundManager.uncoverSurface();
         }
-        // Electric Eel (Oma & Opa): its sound fades in (0.6 s) as the start screen's fades out, as into the search: nothing cut
-        if (mPlayer != null) {
-            final com.google.android.exoplayer2.SimpleExoPlayer p = mPlayer;
-            final float target = p.getVolume();
-            final long t0 = android.os.SystemClock.uptimeMillis();
-            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-            p.setVolume(0f);
-            h.post(new Runnable() {
-                @Override
-                public void run() {
-                    if (mPlayer != p) return;
-                    float k = Math.min(1f, (android.os.SystemClock.uptimeMillis() - t0) / 600f);
-                    p.setVolume(target * k * k);
-                    if (k < 1f) h.postDelayed(this, 30);
-                }
-            });
+        // Electric Eel (Oma & Opa): its sound fades in (0.6 s) as the start screen's fades out: nothing cut. Once a video (the first
+        // frame comes again after each seek, and the quality's change), done by the controller over the volume it has (see
+        // ExoPlayerController.fadeInSound)
+        Video v = getVideo();
+        String id = v != null ? v.videoId : null;
+        if (id == null || !id.equals(mSoundFadedFor)) {
+            mSoundFadedFor = id;
+            if (mExoPlayerController != null) mExoPlayerController.fadeInSound(600);
         }
     }
+
+    private String mSoundFadedFor;
 
     /**
      * The user's seek, by the player's controls, a key of the remote or the media session: back on a live stream that can't be

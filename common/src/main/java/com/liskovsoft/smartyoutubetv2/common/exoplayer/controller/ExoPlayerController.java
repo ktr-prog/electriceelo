@@ -2081,7 +2081,7 @@ public class ExoPlayerController implements Player.EventListener {
     public void setVolume(float volume) {
         if (mPlayer != null && volume >= 0) {
             mVolume = Math.min(volume, 1f);
-            mPlayer.setVolume(mIsMuted ? 0 : mVolume);
+            mPlayer.setVolume(mIsMuted ? 0 : mVolume * mFade * mFade);
 
             //applyVolumeBoost(volume);
         }
@@ -2089,10 +2089,44 @@ public class ExoPlayerController implements Player.EventListener {
     
     public float getVolume() {
         if (mPlayer != null) {
-            return mIsMuted ? mVolume : mPlayer.getVolume();
+            // while the sound fades in: the volume it goes to (what's set), not the level of the moment (taken for the volume, it
+            // made the sound stay quieter, or a second fade end below the first's)
+            return mIsMuted || mFade < 1f ? mVolume : mPlayer.getVolume();
         } else {
             return 1;
         }
+    }
+
+    // Electric Eel (Oma & Opa): the fade in of a video's sound, as a factor over the volume (one at a time; the volume set meanwhile,
+    // e.g. by the loudness of the video, is kept: before, the fade wrote its own levels over it, and a second fade, at a seek's new
+    // first frame, started from the first one's level of the moment: the sound loud, quiet, loud)
+    private float mFade = 1f;
+    private final android.os.Handler mFadeUi = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable mFadeTick;
+
+    public void fadeInSound(long ms) {
+        if (mPlayer == null) return;
+        final SimpleExoPlayer p = mPlayer;
+        if (mFadeTick != null) mFadeUi.removeCallbacks(mFadeTick);
+        if (mFade >= 1f) mFade = 0f;    // (a fade still running goes on from where it is)
+        final float start = mFade;
+        final long t0 = android.os.SystemClock.uptimeMillis();
+        mFadeTick = new Runnable() {
+            @Override
+            public void run() {
+                if (mPlayer != p) { mFade = 1f; return; }
+                mFade = Math.min(1f, start + (1f - start) * (android.os.SystemClock.uptimeMillis() - t0) / (float) ms);
+                p.setVolume(mIsMuted ? 0 : mVolume * mFade * mFade);
+                if (mFade < 1f) mFadeUi.postDelayed(this, 30);
+            }
+        };
+        mFadeTick.run();
+    }
+
+    private void stopFade() {
+        if (mFadeTick != null) mFadeUi.removeCallbacks(mFadeTick);
+        mFadeTick = null;
+        mFade = 1f;
     }
 
     /**
@@ -2108,12 +2142,12 @@ public class ExoPlayerController implements Player.EventListener {
             return;
         }
 
-        if (muted && !mIsMuted) {
+        if (muted && !mIsMuted && mFade >= 1f) {
             mVolume = mPlayer.getVolume();
         }
 
         mIsMuted = muted;
-        mPlayer.setVolume(muted ? 0 : mVolume);
+        mPlayer.setVolume(muted ? 0 : mVolume * mFade * mFade);
     }
 
     /**
@@ -2235,6 +2269,7 @@ public class ExoPlayerController implements Player.EventListener {
 
             mPlayer.removeListener(this);
             mPlayer.removeAnalyticsListener(mDiagnosticsListener);
+            stopFade();
             if (sFadeOutOnRelease && !mIsEmbed) {
                 // Electric Eel (Oma & Opa): the player left for the start screen: its sound fades out (0.9 s) under the start screen's
                 // coming in, as from the search, then it goes (its picture went with the screen)

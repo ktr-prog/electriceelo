@@ -58,6 +58,14 @@ public class MarqueeTextViewCompat extends TextView implements ScreensaverManage
     private final FrameCallback mFrameCallback = new FrameCallback() {
         @Override
         public void doFrame(long frameTimeNanos) {
+            // Electric Eel: not seen (hidden, or faded out with the player's controls): no step each frame (60 a second on the
+            // screen's thread for nothing, measured over a playing video); looked at again twice a second
+            if (!isSeen()) {
+                mLastFrameTimeNanos = 0;
+                removeCallbacks(mResume);
+                postDelayed(mResume, 500);
+                return;
+            }
             // By the time since the previous step (mSpeed is a step of 1/60 s), not by the refresh rate read at layout: Auto Frame Rate
             // runs the display at the video's rate (e.g. 30 Hz), and a card laid out then scrolled twice as fast back at 60 Hz
             float frames = getFrames(mLastFrameTimeNanos, frameTimeNanos);
@@ -477,7 +485,27 @@ public class MarqueeTextViewCompat extends TextView implements ScreensaverManage
         mSpeed = dpToPx(ORIGINAL_SPEED * factor, getContext());
     }
 
+    private boolean mScrolling;
+    private final Runnable mResume = () -> {
+        if (mScrolling) {
+            Choreographer.getInstance().removeFrameCallback(mFrameCallback);
+            Choreographer.getInstance().postFrameCallback(mFrameCallback);
+        }
+    };
+
+    /** on the screen and not faded out (its own alpha and its parents') */
+    private boolean isSeen() {
+        if (!isShown() || !isAttachedToWindow()) return false;
+        float a = getAlpha();
+        for (android.view.ViewParent p = getParent(); p instanceof View && a > 0.01f; p = p.getParent()) {
+            a *= ((View) p).getAlpha();
+        }
+        return a > 0.01f;
+    }
+
     private void stopScroll() {
+        mScrolling = false;
+        removeCallbacks(mResume);
         if (mFrameCallback != null) {
             Choreographer.getInstance().removeFrameCallback(mFrameCallback);
         }
@@ -487,6 +515,7 @@ public class MarqueeTextViewCompat extends TextView implements ScreensaverManage
     }
 
     private void startScroll() {
+        mScrolling = true;
         if (mFrameCallback != null) {
             Choreographer.getInstance().postFrameCallback(mFrameCallback);
         }

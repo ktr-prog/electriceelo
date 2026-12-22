@@ -58,7 +58,9 @@ class YouTubeOverlay(context: Context, private val attrs: AttributeSet?) :
         // Initialize UI components
         initializeAttributes()
         secondsView.isForward = true
-        changeConstraints(true)
+        // Electric Eel: only position the view here. Starting the triangle loop at
+        // inflation made five chained animators run on every frame forever while hidden.
+        changeConstraints(true, false)
 
         // This code snippet is executed when the circle scale animation is finished
         circleClipTapView.performAtEnd = {
@@ -440,7 +442,7 @@ class YouTubeOverlay(context: Context, private val attrs: AttributeSet?) :
         seekToPosition(player?.currentPosition?.minus(seekSeconds * 1000))
     }
 
-    private fun changeConstraints(forward: Boolean) {
+    private fun changeConstraints(forward: Boolean, restart: Boolean = true) {
         val constraintSet = ConstraintSet()
         with(constraintSet) {
             clone(rootLayout)
@@ -453,7 +455,7 @@ class YouTubeOverlay(context: Context, private val attrs: AttributeSet?) :
                 connect(secondsView.id, ConstraintSet.START,
                     ConstraintSet.PARENT_ID, ConstraintSet.START)
             }
-            secondsView.start()
+            if (restart) secondsView.start()
             applyTo(rootLayout)
         }
     }
